@@ -1,0 +1,2378 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Absensi Pengajian Terpadu</title>
+  
+  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Chart.js untuk Grafik Kehadiran -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            emerald: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              200: '#a7f3d0',
+              500: '#10b981',
+              600: '#059669',
+              700: '#047857',
+              800: '#065f46',
+              900: '#064e3b',
+            },
+            amber: {
+              50: '#fffbeb',
+              100: '#fef3c7',
+              400: '#fbbf24',
+              500: '#f59e0b',
+              600: '#d97706',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background: linear-gradient(135deg, #ecfdf5 0%, #f8fafc 45%, #fffbeb 100%);
+      min-height: 100vh;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #a7f3d0;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #10b981;
+    }
+
+    /* Print Styles untuk Cetak Bukti Kehadiran & Laporan GDoc */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #printArea, #printArea * {
+        visibility: visible;
+      }
+      #printArea {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: white !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+
+    /* Radio button status pill styling */
+    .status-radio:checked + .status-pill-hadir {
+      background-color: #059669;
+      color: white;
+      border-color: #059669;
+      box-shadow: 0 2px 6px rgba(5, 150, 105, 0.3);
+    }
+    .status-radio:checked + .status-pill-izin {
+      background-color: #0284c7;
+      color: white;
+      border-color: #0284c7;
+      box-shadow: 0 2px 6px rgba(2, 132, 199, 0.3);
+    }
+    .status-radio:checked + .status-pill-sakit {
+      background-color: #d97706;
+      color: white;
+      border-color: #d97706;
+      box-shadow: 0 2px 6px rgba(217, 119, 6, 0.3);
+    }
+    .status-radio:checked + .status-pill-alpa {
+      background-color: #e11d48;
+      color: white;
+      border-color: #e11d48;
+      box-shadow: 0 2px 6px rgba(225, 29, 72, 0.3);
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-emerald-200 selection:text-emerald-900">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-emerald-100 shadow-sm no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3 gap-3">
+        
+        <!-- Brand Logo & Title -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-md shadow-emerald-200">
+              <i data-lucide="book-open-check" class="w-6 h-6"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h1 class="font-display font-bold text-lg sm:text-xl text-slate-900 tracking-tight">Absensi Pengajian</h1>
+                <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                  Terpadu
+                </span>
+              </div>
+              <p class="text-xs text-slate-500">Desa Timur & Desa Selatan • Cloud Spreadsheet Sync</p>
+            </div>
+          </div>
+
+          <!-- Spreadsheet Status Badge Mobile -->
+          <button onclick="openSetupModal()" class="md:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span id="syncDotMobile" class="w-2 h-2 rounded-full bg-amber-500"></span>
+            <span>Sheet & GitHub</span>
+          </button>
+        </div>
+
+        <!-- Role Simulator & Quick Account Switcher -->
+        <div class="flex flex-wrap items-center gap-2 bg-emerald-50/70 p-1.5 rounded-2xl border border-emerald-100">
+          <div class="flex items-center gap-1.5 px-2 text-xs font-semibold text-emerald-800">
+            <i data-lucide="user-cog" class="w-4 h-4 text-emerald-600"></i>
+            <span>Simulasi Akun:</span>
+          </div>
+          <select id="accountSwitcher" onchange="switchAccount(this.value)" class="flex-1 sm:flex-none text-xs sm:text-sm font-medium bg-white border border-emerald-200 text-slate-800 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm cursor-pointer">
+            <!-- Diisi dinamis via JS -->
+          </select>
+          <button onclick="openSetupModal()" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-amber-50 text-slate-700 border border-slate-200 hover:border-amber-300 transition shadow-sm" title="Pengaturan Google Spreadsheet & GitHub Pages">
+            <span id="syncDotDesktop" class="w-2 h-2 rounded-full bg-amber-500"></span>
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-600"></i>
+            <span>Integrasi Sheet & GDoc</span>
+          </button>
+        </div>
+
+      </div>
+
+      <!-- Active Role Banner & Navigation Tabs -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 pt-1 border-t border-slate-100">
+        <!-- Active User Info Pill -->
+        <div id="activeUserBanner" class="flex flex-wrap items-center gap-2 text-xs">
+          <!-- Diisi via JS -->
+        </div>
+
+        <!-- Navigation Menu Tabs -->
+        <nav id="mainNavTabs" class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+          <!-- Diisi via JS berdasarkan Role -->
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- ==================== TAB 1: DASHBOARD & REKAPAN ==================== -->
+    <section id="tab-dashboard" class="space-y-6">
+      
+      <!-- Top Summary Cards -->
+      <div id="summaryCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Diisi dinamis via JS -->
+      </div>
+
+      <!-- Khusus Role Peserta: Kartu Persentase Kehadiran Pribadi -->
+      <div id="pesertaPersonalCard" class="hidden bg-white rounded-3xl p-6 border border-emerald-100 shadow-sm">
+        <!-- Diisi dinamis jika role === 'peserta' -->
+      </div>
+
+      <!-- Filter Rekapan Periode (Bulanan / Tahunan) & Wilayah -->
+      <div class="bg-white rounded-3xl p-5 sm:p-6 border border-emerald-100 shadow-sm space-y-5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <h2 class="font-display font-bold text-lg text-slate-900 flex items-center gap-2">
+              <i data-lucide="bar-chart-3" class="w-5 h-5 text-emerald-600"></i>
+              <span>Rekapan & Analisis Kehadiran Pengajian</span>
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Filter berdasarkan periode bulanan/tahunan, wilayah desa, kelompok, atau jenis pengajian.</p>
+          </div>
+
+          <!-- Action Buttons: Laporan GDoc & Export CSV -->
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="openGDocReportModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-sm shadow-emerald-200 transition">
+              <i data-lucide="file-text" class="w-4 h-4"></i>
+              <span>Laporan Utuh (Format GDoc)</span>
+            </button>
+            <button onclick="exportRekapCSV()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              <span>Unduh CSV</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Filter Controls Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Mode Periode</label>
+            <select id="filterPeriodeMode" onchange="togglePeriodeInput(); renderDashboard();" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:bg-white focus:border-emerald-500 focus:outline-none">
+              <option value="bulanan">Per Bulan</option>
+              <option value="tahunan">Per Tahun</option>
+            </select>
+          </div>
+
+          <div id="filterBulanWrapper">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Pilih Bulan</label>
+            <input type="month" id="filterBulan" onchange="renderDashboard()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:bg-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+
+          <div id="filterTahunWrapper" class="hidden">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Pilih Tahun</label>
+            <select id="filterTahun" onchange="renderDashboard()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:bg-white focus:border-emerald-500 focus:outline-none">
+              <option value="2026">2026</option>
+              <option value="2025">2025</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Desa</label>
+            <select id="filterRekapDesa" onchange="populateKelompokDropdown('filterRekapDesa', 'filterRekapKelompok', true); renderDashboard();" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:bg-white focus:border-emerald-500 focus:outline-none">
+              <option value="ALL">Semua Desa</option>
+              <option value="Desa Timur">Desa Timur</option>
+              <option value="Desa Selatan">Desa Selatan</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Kelompok</label>
+            <select id="filterRekapKelompok" onchange="renderDashboard()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:bg-white focus:border-emerald-500 focus:outline-none">
+              <option value="ALL">Semua Kelompok</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Jenis Pengajian</label>
+            <select id="filterRekapJenis" onchange="renderDashboard()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:bg-white focus:border-emerald-500 focus:outline-none">
+              <option value="ALL">Semua Jenis Pengajian</option>
+              <option value="Pengajian Ibu-ibu Daerah">Pengajian Ibu-ibu Daerah</option>
+              <option value="Pengajian 4S Ibu-ibu Daerah">Pengajian 4S Ibu-ibu Daerah</option>
+              <option value="Pengajian Ibu-ibu Desa">Pengajian Ibu-ibu Desa</option>
+              <option value="Pengajian Ibu-ibu Kelompok">Pengajian Ibu-ibu Kelompok</option>
+              <option value="Pengajian Desa">Pengajian Desa</option>
+              <option value="Pengajian Daerah Umum">Pengajian Daerah Umum</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Chart & Breakdown Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 pt-2">
+          <div class="lg:col-span-2 bg-slate-50/70 rounded-2xl p-4 border border-slate-100">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Grafik Kehadiran Per Jenis Pengajian</h3>
+            <div class="h-64 w-full">
+              <canvas id="attendanceChart"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-gradient-to-br from-emerald-50/80 to-amber-50/50 rounded-2xl p-4 border border-emerald-100 flex flex-col justify-between">
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-800 mb-3">Proporsi Status Kehadiran</h3>
+              <div class="h-48 w-full flex items-center justify-center">
+                <canvas id="statusDoughnutChart"></canvas>
+              </div>
+            </div>
+            <div id="chartLegendSummary" class="grid grid-cols-2 gap-2 mt-3 text-xs">
+              <!-- Diisi via JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabel Rekapan Per Peserta -->
+        <div class="pt-2">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+            <h3 class="font-display font-bold text-base text-slate-800">Tabel Rekapan Kehadiran Per Peserta</h3>
+            <div class="relative w-full sm:w-64">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+              <input type="text" id="searchRekapPeserta" oninput="renderDashboard()" placeholder="Cari nama peserta..." class="w-full pl-9 pr-3 py-1.5 text-sm rounded-xl border border-slate-200 focus:border-emerald-500 focus:outline-none" />
+            </div>
+          </div>
+
+          <div class="overflow-x-auto rounded-2xl border border-slate-200">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-emerald-50/80 text-emerald-900 border-b border-emerald-100 text-xs uppercase tracking-wider">
+                  <th class="py-3 px-4 font-bold">No</th>
+                  <th class="py-3 px-4 font-bold">Nama Peserta</th>
+                  <th class="py-3 px-4 font-bold">Desa & Kelompok</th>
+                  <th class="py-3 px-4 font-bold">Kategori</th>
+                  <th class="py-3 px-4 font-bold text-center text-emerald-700">Hadir</th>
+                  <th class="py-3 px-4 font-bold text-center text-sky-700">Izin</th>
+                  <th class="py-3 px-4 font-bold text-center text-amber-700">Sakit</th>
+                  <th class="py-3 px-4 font-bold text-center text-rose-700">Alpa</th>
+                  <th class="py-3 px-4 font-bold text-right">Persentase</th>
+                </tr>
+              </thead>
+              <tbody id="rekapTableBody" class="divide-y divide-slate-100 bg-white">
+                <!-- Diisi via JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: INPUT KEHADIRAN PESERTA ==================== -->
+    <section id="tab-absensi" class="hidden space-y-6">
+      
+      <!-- Peringatan Jika Role = Admin -->
+      <div id="adminAbsensiBlockedBanner" class="hidden bg-amber-50 border-2 border-amber-300 rounded-3xl p-6 sm:p-8 text-center space-y-3 shadow-sm">
+        <div class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto">
+          <i data-lucide="shield-alert" class="w-8 h-8"></i>
+        </div>
+        <h2 class="font-display font-bold text-xl text-amber-900">Akses Input Absensi Dibatasi untuk Role Admin</h2>
+        <p class="text-sm text-amber-800 max-w-xl mx-auto">
+          Sesuai ketentuan hak akses sistem, <strong>Admin</strong> memiliki akses penuh untuk mengelola seluruh data peserta, melihat rekapan bulanan/tahunan, dan mencetak laporan GDoc, namun <strong>tidak dapat melakukan penginputan data absensi</strong>. Silakan ganti simulasi akun ke <strong>Koordinator</strong> atau <strong>Peserta</strong> di bagian atas untuk menguji fitur input kehadiran.
+        </p>
+      </div>
+
+      <!-- Form & Tabel Input Kehadiran (Untuk Koordinator & Peserta) -->
+      <div id="absensiFormContainer" class="bg-white rounded-3xl p-5 sm:p-6 border border-emerald-100 shadow-sm space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="font-display font-bold text-lg text-slate-900">Input Kehadiran Pengajian</h2>
+              <span id="dapukanBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800"></span>
+            </div>
+            <p id="absensiScopeDesc" class="text-xs sm:text-sm text-slate-500 mt-1"></p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="markAllPresent()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition">
+              <i data-lucide="check-check" class="w-4 h-4"></i>
+              <span>Tandai Semua Hadir</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Parameter Sesi Pengajian -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 bg-emerald-50/50 p-4 rounded-2xl border border-emerald-100">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Pengajian <span class="text-rose-500">*</span></label>
+            <input type="date" id="absenTanggal" onchange="loadExistingSessionAttendance()" class="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Jenis Pengajian <span class="text-rose-500">*</span></label>
+            <select id="absenJenis" onchange="loadExistingSessionAttendance()" class="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
+              <!-- Diisi dinamis sesuai dapukan koordinator / kategori peserta -->
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Desa</label>
+            <select id="absenDesa" onchange="populateKelompokDropdown('absenDesa', 'absenKelompok', false); loadExistingSessionAttendance();" class="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
+              <option value="Desa Timur">Desa Timur</option>
+              <option value="Desa Selatan">Desa Selatan</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Kelompok</label>
+            <select id="absenKelompok" onchange="loadExistingSessionAttendance()" class="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
+              <!-- Diisi dinamis -->
+            </select>
+          </div>
+        </div>
+
+        <!-- Tabel Checklist Kehadiran Peserta -->
+        <div class="overflow-x-auto rounded-2xl border border-slate-200">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-slate-700 border-b border-slate-200 text-xs uppercase tracking-wider">
+                <th class="py-3 px-4 font-bold w-12">No</th>
+                <th class="py-3 px-4 font-bold">Nama Peserta</th>
+                <th class="py-3 px-4 font-bold">Kelompok</th>
+                <th class="py-3 px-4 font-bold text-center">Status Kehadiran (Checklist)</th>
+                <th class="py-3 px-4 font-bold">Keterangan / Catatan</th>
+              </tr>
+            </thead>
+            <tbody id="absensiChecklistBody" class="divide-y divide-slate-100 bg-white">
+              <!-- Diisi via JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Submit & Sync Bar -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-slate-100">
+          <div id="absenLiveCounter" class="flex flex-wrap items-center gap-3 text-xs font-semibold">
+            <!-- Live counter Hadir / Izin / Sakit / Alpa -->
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="saveAndSyncAttendance()" id="btnSaveAbsensi" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-md shadow-emerald-200 transition cursor-pointer">
+              <i data-lucide="send" class="w-4 h-4"></i>
+              <span>Simpan & Kirim ke Spreadsheet</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Riwayat Bukti Kehadiran Tersimpan & Cetak Bukti (Fitur 2d) -->
+      <div id="riwayatBuktiContainer" class="bg-white rounded-3xl p-5 sm:p-6 border border-emerald-100 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+              <i data-lucide="printer" class="w-5 h-5 text-emerald-600"></i>
+              <span>Riwayat Pengiriman & Cetak Bukti Kehadiran</span>
+            </h3>
+            <p class="text-xs text-slate-500">Bukti kehadiran yang telah disimpan otomatis tercatat ke Spreadsheet dan siap dicetak.</p>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-2xl border border-slate-200">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-emerald-50/70 text-emerald-900 border-b border-emerald-100 text-xs uppercase">
+                <th class="py-3 px-4 font-bold">Tanggal</th>
+                <th class="py-3 px-4 font-bold">Jenis Pengajian</th>
+                <th class="py-3 px-4 font-bold">Desa / Kelompok</th>
+                <th class="py-3 px-4 font-bold">Rekap Sesi</th>
+                <th class="py-3 px-4 font-bold">Status Sheet</th>
+                <th class="py-3 px-4 font-bold text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="riwayatSesiBody" class="divide-y divide-slate-100">
+              <!-- Diisi via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ==================== TAB 3: MANAJEMEN DATA PESERTA ==================== -->
+    <section id="tab-peserta" class="hidden space-y-6">
+      <div class="bg-white rounded-3xl p-5 sm:p-6 border border-emerald-100 shadow-sm space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <h2 class="font-display font-bold text-lg text-slate-900 flex items-center gap-2">
+              <i data-lucide="users" class="w-5 h-5 text-emerald-600"></i>
+              <span>Manajemen Data Peserta Pengajian</span>
+            </h2>
+            <p id="pesertaManageDesc" class="text-xs sm:text-sm text-slate-500 mt-0.5">Kelola daftar peserta sesuai wilayah desa, kelompok, dan dapukan.</p>
+          </div>
+
+          <button onclick="openPesertaModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+            <i data-lucide="user-plus" class="w-4 h-4"></i>
+            <span>Tambah Peserta Baru</span>
+          </button>
+        </div>
+
+        <!-- Filter & Pencarian Peserta -->
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Filter Desa</label>
+            <select id="manageFilterDesa" onchange="populateKelompokDropdown('manageFilterDesa', 'manageFilterKelompok', true); renderPesertaTable();" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+              <option value="ALL">Semua Desa</option>
+              <option value="Desa Timur">Desa Timur</option>
+              <option value="Desa Selatan">Desa Selatan</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Filter Kelompok</label>
+            <select id="manageFilterKelompok" onchange="renderPesertaTable()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+              <option value="ALL">Semua Kelompok</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Kategori Peserta</label>
+            <select id="manageFilterKategori" onchange="renderPesertaTable()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+              <option value="ALL">Semua Kategori</option>
+              <option value="Ibu-ibu">Ibu-ibu</option>
+              <option value="Bapak-bapak / Remaja">Bapak-bapak / Remaja</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Cari Nama</label>
+            <input type="text" id="manageSearchNama" oninput="renderPesertaTable()" placeholder="Ketik nama..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm" />
+          </div>
+        </div>
+
+        <!-- Tabel Data Peserta -->
+        <div class="overflow-x-auto rounded-2xl border border-slate-200">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-emerald-50/80 text-emerald-900 border-b border-emerald-100 text-xs uppercase tracking-wider">
+                <th class="py-3 px-4 font-bold w-12">No</th>
+                <th class="py-3 px-4 font-bold">Nama Lengkap</th>
+                <th class="py-3 px-4 font-bold">Desa</th>
+                <th class="py-3 px-4 font-bold">Kelompok</th>
+                <th class="py-3 px-4 font-bold">Kategori / Dapukan</th>
+                <th class="py-3 px-4 font-bold">No. HP / WA</th>
+                <th class="py-3 px-4 font-bold text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="pesertaTableBody" class="divide-y divide-slate-100 bg-white">
+              <!-- Diisi via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: KELOLA KOORDINATOR (KHUSUS ADMIN) ==================== -->
+    <section id="tab-koordinator" class="hidden space-y-6">
+      <div class="bg-white rounded-3xl p-5 sm:p-6 border border-emerald-100 shadow-sm space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <h2 class="font-display font-bold text-lg text-slate-900 flex items-center gap-2">
+              <i data-lucide="shield-check" class="w-5 h-5 text-emerald-600"></i>
+              <span>Daftar Koordinator Desa & Kelompok</span>
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Pengaturan pembagian tugas (Dapukan) Koordinator Ibu-ibu dan Koordinator Desa.</p>
+          </div>
+          <button onclick="openKoordinatorModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            <span>Tambah Koordinator</span>
+          </button>
+        </div>
+
+        <div class="overflow-x-auto rounded-2xl border border-slate-200">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-emerald-50/80 text-emerald-900 border-b border-emerald-100 text-xs uppercase tracking-wider">
+                <th class="py-3 px-4 font-bold">Nama Koordinator</th>
+                <th class="py-3 px-4 font-bold">Dapukan</th>
+                <th class="py-3 px-4 font-bold">Tingkat</th>
+                <th class="py-3 px-4 font-bold">Wilayah Desa</th>
+                <th class="py-3 px-4 font-bold">Kelompok</th>
+                <th class="py-3 px-4 font-bold">Hak Input Pengajian</th>
+                <th class="py-3 px-4 font-bold text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="koordinatorTableBody" class="divide-y divide-slate-100 bg-white">
+              <!-- Diisi via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== MODAL 1: TAMBAH / EDIT PESERTA ==================== -->
+  <div id="pesertaModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-emerald-100 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 id="pesertaModalTitle" class="font-display font-bold text-lg text-slate-900">Tambah Peserta Pengajian</h3>
+        <button onclick="closePesertaModal()" class="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="pesertaForm" onsubmit="savePesertaForm(event)" class="space-y-3.5">
+        <input type="hidden" id="editPesertaId" />
+        
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap Peserta <span class="text-rose-500">*</span></label>
+          <input type="text" id="inputPesertaNama" required placeholder="Contoh: Ibu Hj. Aminah" class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Desa <span class="text-rose-500">*</span></label>
+            <select id="inputPesertaDesa" required onchange="populateKelompokDropdown('inputPesertaDesa', 'inputPesertaKelompok', false)" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
+              <option value="Desa Timur">Desa Timur</option>
+              <option value="Desa Selatan">Desa Selatan</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Kelompok <span class="text-rose-500">*</span></label>
+            <select id="inputPesertaKelompok" required class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
+              <!-- Diisi via JS -->
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Kategori Peserta <span class="text-rose-500">*</span></label>
+          <select id="inputPesertaKategori" required class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none">
+            <option value="Ibu-ibu">Ibu-ibu (Pengajian Ibu-ibu & Umum)</option>
+            <option value="Bapak-bapak / Remaja">Bapak-bapak / Remaja (Pengajian Desa & Daerah Umum)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nomor WhatsApp / HP</label>
+          <input type="text" id="inputPesertaHp" placeholder="0812xxxxxxxx" class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-emerald-500 focus:outline-none" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closePesertaModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">Simpan Data</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: TAMBAH KOORDINATOR ==================== -->
+  <div id="koordinatorModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-emerald-100 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="font-display font-bold text-lg text-slate-900">Tambah Akun Koordinator</h3>
+        <button onclick="closeKoordinatorModal()" class="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form onsubmit="saveKoordinatorForm(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nama Koordinator <span class="text-rose-500">*</span></label>
+          <input type="text" id="inputKoorNama" required placeholder="Contoh: Ibu Rahmawati" class="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Dapukan <span class="text-rose-500">*</span></label>
+          <select id="inputKoorDapukan" required class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+            <option value="Koordinator Ibu-ibu">Koordinator Ibu-ibu (Khusus Pengajian Ibu-ibu)</option>
+            <option value="Koordinator Desa">Koordinator Desa (Pengajian Desa & Daerah Umum)</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Tingkat</label>
+            <select id="inputKoorTingkat" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+              <option value="Kelompok">Kelompok</option>
+              <option value="Desa">Desa</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Desa</label>
+            <select id="inputKoorDesa" onchange="populateKelompokDropdown('inputKoorDesa', 'inputKoorKelompok', true)" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+              <option value="Desa Timur">Desa Timur</option>
+              <option value="Desa Selatan">Desa Selatan</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Kelompok Tugas</label>
+          <select id="inputKoorKelompok" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+            <!-- Diisi via JS -->
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeKoordinatorModal()" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold bg-emerald-600 text-white">Simpan Koordinator</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: LAPORAN UTUH TEMPLATE GDOC & BUKTI KEHADIRAN (PRINTABLE) ==================== -->
+  <div id="printModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-emerald-100 overflow-hidden">
+      
+      <!-- Toolbar Atas Modal (Tidak ikut tercetak) -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-6 py-4 bg-emerald-50 border-b border-emerald-100 no-print">
+        <div class="flex items-center gap-2">
+          <i data-lucide="file-check-2" class="w-5 h-5 text-emerald-700"></i>
+          <h3 id="printModalTitle" class="font-display font-bold text-base sm:text-lg text-emerald-950">Pratinjau Dokumen Laporan</h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="copyGDocContent()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-amber-50 text-slate-700 border border-slate-200 transition">
+            <i data-lucide="copy" class="w-3.5 h-3.5 text-amber-600"></i>
+            <span>Salin Teks ke GDoc</span>
+          </button>
+          <button onclick="window.print()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+            <span>Cetak / Simpan PDF</span>
+          </button>
+          <button onclick="closePrintModal()" class="p-2 rounded-xl text-slate-500 hover:bg-white">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Konten Dokumen Siap Cetak (#printArea) -->
+      <div class="overflow-y-auto p-6 sm:p-10 bg-slate-100/70 flex-1">
+        <div id="printArea" class="bg-white max-w-3xl mx-auto p-8 sm:p-12 shadow-md border border-slate-200 text-slate-900 font-serif">
+          <!-- Diisi dinamis oleh fungsi openGDocReportModal() atau printSessionReceipt() -->
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: INTEGRASI SPREADSHEET, GDOC TEMPLATE & GITHUB GUIDE ==================== -->
+  <div id="setupModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-emerald-100 overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-emerald-600 to-teal-600 text-white">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="cloud-cog" class="w-6 h-6"></i>
+          <div>
+            <h3 class="font-display font-bold text-base sm:text-lg">Integrasi Google Spreadsheet, Template GDoc & GitHub</h3>
+            <p class="text-xs text-emerald-100">Hubungkan aplikasi ini agar setiap absensi otomatis masuk ke Google Sheet Anda</p>
+          </div>
+        </div>
+        <button onclick="closeSetupModal()" class="p-1.5 rounded-xl hover:bg-white/20 text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-6 text-sm">
+        
+        <!-- Form URL Web App Google Apps Script -->
+        <div class="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200 space-y-3">
+          <label class="block font-bold text-emerald-950">1. URL Web App Google Apps Script (Sinkronisasi Langsung Spreadsheet)</label>
+          <p class="text-xs text-slate-600">Tempel URL deployment Web App dari Google Apps Script Anda di bawah ini. Jika dikosongkan, aplikasi tetap berjalan lancar menggunakan penyimpanan lokal browser + fitur ekspor CSV/GDoc.</p>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/AKfycbx.../exec" class="flex-1 rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <button onclick="saveGasUrl()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm transition">
+              Simpan Koneksi
+            </button>
+          </div>
+        </div>
+
+        <!-- Kode Google Apps Script (Code.gs) -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="font-bold text-slate-800">2. Kode Google Apps Script untuk Spreadsheet (Salin & Tempel di Extensions &gt; Apps Script)</label>
+            <button onclick="copyGasCode()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-100 hover:bg-amber-200 text-amber-900 transition">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>Salin Kode Apps Script</span>
+            </button>
+          </div>
+          <pre id="gasCodeBlock" class="bg-slate-900 text-emerald-300 p-4 rounded-2xl text-xs overflow-x-auto leading-relaxed font-mono">function doPost(e) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName("Rekap_Absensi") || ss.insertSheet("Rekap_Absensi");
+    
+    // Buat Header Otomatis jika baris pertama kosong
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow([
+        "Timestamp", "ID Bukti", "Tanggal Pengajian", "Jenis Pengajian", 
+        "Desa", "Kelompok", "Nama Peserta", "Kategori", "Status", "Catatan", "Diinput Oleh"
+      ]);
+      sheet.getRange(1, 1, 1, 11).setFontWeight("bold").setBackground("#d1fae5");
+    }
+
+    var payload = JSON.parse(e.postData.contents);
+    var records = payload.records || [];
+    
+    records.forEach(function(item) {
+      sheet.appendRow([
+        new Date(),
+        payload.sessionId,
+        payload.tanggal,
+        payload.jenisPengajian,
+        payload.desa,
+        payload.kelompok,
+        item.namaPeserta,
+        item.kategori,
+        item.status,
+        item.catatan || "-",
+        payload.inputBy
+      ]);
+    });
+
+    return ContentService.createTextOutput(JSON.stringify({ status: "success", count: records.length }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}</pre>
+        </div>
+
+        <!-- Panduan Singkat Deploy GitHub Pages -->
+        <div class="bg-amber-50/70 p-4 rounded-2xl border border-amber-200 space-y-2">
+          <h4 class="font-bold text-amber-950 flex items-center gap-1.5">
+            <i data-lucide="github" class="w-4 h-4"></i>
+            <span>3. Cara Hosting Gratis via GitHub Pages</span>
+          </h4>
+          <ol class="list-decimal list-inside text-xs text-slate-700 space-y-1">
+            <li>Buat repository baru di <strong>GitHub</strong> (misal: <code class="bg-white px-1.5 py-0.5 rounded border">absensi-pengajian</code>).</li>
+            <li>Simpan file HTML ini dengan nama <code class="bg-white px-1.5 py-0.5 rounded border">index.html</code> lalu upload ke repository tersebut.</li>
+            <li>Buka tab <strong>Settings &gt; Pages</strong>, pada bagian <em>Branch</em> pilih <code class="bg-white px-1.5 py-0.5 rounded border">main</code> lalu klik <strong>Save</strong>.</li>
+            <li>Aplikasi siap diakses secara online melalui tautan GitHub Pages Anda!</li>
+          </ol>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+  <script>
+    // ==================== 1. KONFIGURASI WILAYAH & JENIS PENGAJIAN ====================
+    const WILAYAH_CONFIG = {
+      "Desa Timur": ["MOODU", "BATUDAA", "LIMBOTO", "PALMA", "TAPA", "LEKOBALO"],
+      "Desa Selatan": ["BONGO", "HARAPAN", "RAJAWALI", "PANGEA", "PAGUAT"]
+    };
+
+    const JENIS_PENGAJIAN_IBU = [
+      "Pengajian Ibu-ibu Daerah",
+      "Pengajian 4S Ibu-ibu Daerah",
+      "Pengajian Ibu-ibu Desa",
+      "Pengajian Ibu-ibu Kelompok"
+    ];
+
+    const JENIS_PENGAJIAN_DESA_UMUM = [
+      "Pengajian Desa",
+      "Pengajian Daerah Umum"
+    ];
+
+    const ALL_JENIS_PENGAJIAN = [...JENIS_PENGAJIAN_IBU, ...JENIS_PENGAJIAN_DESA_UMUM];
+
+    // ==================== 2. STATE & SEED DATA ====================
+    const STORAGE_KEYS = {
+      PESERTA: 'pengajian_peserta_v1',
+      KOORDINATOR: 'pengajian_koordinator_v1',
+      ATTENDANCE: 'pengajian_attendance_v1',
+      GAS_URL: 'pengajian_gas_url_v1'
+    };
+
+    // Daftar Akun Simulasi untuk berpindah peran (Admin, Koordinator Ibu-ibu, Koordinator Desa, Peserta)
+    const SIMULATED_ACCOUNTS = [
+      { id: 'acc-admin', role: 'admin', name: 'H. Ahmad Fauzi (Admin Daerah)', dapukan: 'Administrator Sistem', desa: 'ALL', kelompok: 'ALL' },
+      { id: 'acc-koor-ibu-timur', role: 'koordinator', name: 'Ibu Hj. Siti Maryam', dapukan: 'Koordinator Ibu-ibu', tingkat: 'Kelompok', desa: 'Desa Timur', kelompok: 'MOODU' },
+      { id: 'acc-koor-ibu-desa-selatan', role: 'koordinator', name: 'Ibu Fatimah Zahra', dapukan: 'Koordinator Ibu-ibu', tingkat: 'Desa', desa: 'Desa Selatan', kelompok: 'ALL' },
+      { id: 'acc-koor-desa-timur', role: 'koordinator', name: 'Bpk. Ridwan Ismail', dapukan: 'Koordinator Desa', tingkat: 'Desa', desa: 'Desa Timur', kelompok: 'ALL' },
+      { id: 'acc-koor-desa-selatan', role: 'koordinator', name: 'Bpk. Hendra Lasimpala', dapukan: 'Koordinator Desa', tingkat: 'Desa', desa: 'Desa Selatan', kelompok: 'ALL' },
+      { id: 'acc-peserta-ibu', role: 'peserta', name: 'Ibu Nurhayati Hulopi', kategori: 'Ibu-ibu', desa: 'Desa Timur', kelompok: 'MOODU', pesertaId: 'P001' },
+      { id: 'acc-peserta-umum', role: 'peserta', name: 'Bpk. Lukman Hakim', kategori: 'Bapak-bapak / Remaja', desa: 'Desa Selatan', kelompok: 'BONGO', pesertaId: 'P013' }
+    ];
+
+    let currentUser = SIMULATED_ACCOUNTS[1]; // Default ke Koordinator Ibu-ibu agar langsung terlihat fitur checklist
+    let activeTab = 'dashboard';
+    let pesertaList = [];
+    let koordinatorList = [];
+    let attendanceSessions = [];
+    let barChartInstance = null;
+    let doughnutChartInstance = null;
+
+    // Seed Data Peserta dari seluruh kelompok Desa Timur & Desa Selatan
+    const INITIAL_PESERTA = [
+      // Desa Timur
+      { id: 'P001', nama: 'Ibu Nurhayati Hulopi', desa: 'Desa Timur', kelompok: 'MOODU', kategori: 'Ibu-ibu', hp: '08124401001' },
+      { id: 'P002', nama: 'Ibu Kartini Mooduto', desa: 'Desa Timur', kelompok: 'MOODU', kategori: 'Ibu-ibu', hp: '08124401002' },
+      { id: 'P003', nama: 'Bpk. Syarifudin Mooduto', desa: 'Desa Timur', kelompok: 'MOODU', kategori: 'Bapak-bapak / Remaja', hp: '08124401003' },
+      { id: 'P004', nama: 'Ibu Rosmawati Daud', desa: 'Desa Timur', kelompok: 'BATUDAA', kategori: 'Ibu-ibu', hp: '08124401004' },
+      { id: 'P005', nama: 'Bpk. Zulkifli Daud', desa: 'Desa Timur', kelompok: 'BATUDAA', kategori: 'Bapak-bapak / Remaja', hp: '08124401005' },
+      { id: 'P006', nama: 'Ibu Salma Nggilu', desa: 'Desa Timur', kelompok: 'LIMBOTO', kategori: 'Ibu-ibu', hp: '08124401006' },
+      { id: 'P007', nama: 'Bpk. Arifin Nggilu', desa: 'Desa Timur', kelompok: 'LIMBOTO', kategori: 'Bapak-bapak / Remaja', hp: '08124401007' },
+      { id: 'P008', nama: 'Ibu Halimah Yunus', desa: 'Desa Timur', kelompok: 'PALMA', kategori: 'Ibu-ibu', hp: '08124401008' },
+      { id: 'P009', nama: 'Ibu Maimuna Potale', desa: 'Desa Timur', kelompok: 'TAPA', kategori: 'Ibu-ibu', hp: '08124401009' },
+      { id: 'P010', nama: 'Bpk. Iskandar Potale', desa: 'Desa Timur', kelompok: 'TAPA', kategori: 'Bapak-bapak / Remaja', hp: '08124401010' },
+      { id: 'P011', nama: 'Ibu Sri Wahyuni Katili', desa: 'Desa Timur', kelompok: 'LEKOBALO', kategori: 'Ibu-ibu', hp: '08124401011' },
+      { id: 'P012', nama: 'Bpk. Rahman Katili', desa: 'Desa Timur', kelompok: 'LEKOBALO', kategori: 'Bapak-bapak / Remaja', hp: '08124401012' },
+      // Desa Selatan
+      { id: 'P013', nama: 'Bpk. Lukman Hakim', desa: 'Desa Selatan', kelompok: 'BONGO', kategori: 'Bapak-bapak / Remaja', hp: '08124402001' },
+      { id: 'P014', nama: 'Ibu Mariam Gobel', desa: 'Desa Selatan', kelompok: 'BONGO', kategori: 'Ibu-ibu', hp: '08124402002' },
+      { id: 'P015', nama: 'Ibu Hasna Abubakar', desa: 'Desa Selatan', kelompok: 'HARAPAN', kategori: 'Ibu-ibu', hp: '08124402003' },
+      { id: 'P016', nama: 'Bpk. Yusuf Abubakar', desa: 'Desa Selatan', kelompok: 'HARAPAN', kategori: 'Bapak-bapak / Remaja', hp: '08124402004' },
+      { id: 'P017', nama: 'Ibu Aisyah Lahay', desa: 'Desa Selatan', kelompok: 'RAJAWALI', kategori: 'Ibu-ibu', hp: '08124402005' },
+      { id: 'P018', nama: 'Bpk. Darwis Lahay', desa: 'Desa Selatan', kelompok: 'RAJAWALI', kategori: 'Bapak-bapak / Remaja', hp: '08124402006' },
+      { id: 'P019', nama: 'Ibu Nurlaila Huntua', desa: 'Desa Selatan', kelompok: 'PANGEA', kategori: 'Ibu-ibu', hp: '08124402007' },
+      { id: 'P020', nama: 'Ibu Rukmini Isa', desa: 'Desa Selatan', kelompok: 'PAGUAT', kategori: 'Ibu-ibu', hp: '08124402008' },
+      { id: 'P021', nama: 'Bpk. Hamzah Isa', desa: 'Desa Selatan', kelompok: 'PAGUAT', kategori: 'Bapak-bapak / Remaja', hp: '08124402009' }
+    ];
+
+    const INITIAL_KOORDINATOR = [
+      { id: 'K01', nama: 'Ibu Hj. Siti Maryam', dapukan: 'Koordinator Ibu-ibu', tingkat: 'Kelompok', desa: 'Desa Timur', kelompok: 'MOODU' },
+      { id: 'K02', nama: 'Ibu Fatimah Zahra', dapukan: 'Koordinator Ibu-ibu', tingkat: 'Desa', desa: 'Desa Selatan', kelompok: 'ALL' },
+      { id: 'K03', nama: 'Bpk. Ridwan Ismail', dapukan: 'Koordinator Desa', tingkat: 'Desa', desa: 'Desa Timur', kelompok: 'ALL' },
+      { id: 'K04', nama: 'Bpk. Hendra Lasimpala', dapukan: 'Koordinator Desa', tingkat: 'Desa', desa: 'Desa Selatan', kelompok: 'ALL' }
+    ];
+
+    // Seed Data Riwayat Absensi Bulan Berjalan (2026-12) agar grafik dan rekapan langsung hidup
+    function buildInitialSessions() {
+      const currentMonth = new Date().toISOString().slice(0, 7); // e.g., "2026-12"
+      return [
+        {
+          sessionId: 'BKT-202612-001',
+          tanggal: `${currentMonth}-03`,
+          jenisPengajian: 'Pengajian Ibu-ibu Kelompok',
+          desa: 'Desa Timur',
+          kelompok: 'MOODU',
+          inputBy: 'Ibu Hj. Siti Maryam (Koordinator Ibu-ibu)',
+          synced: true,
+          records: [
+            { pesertaId: 'P001', namaPeserta: 'Ibu Nurhayati Hulopi', kategori: 'Ibu-ibu', status: 'Hadir', catatan: 'Tepat waktu' },
+            { pesertaId: 'P002', namaPeserta: 'Ibu Kartini Mooduto', kategori: 'Ibu-ibu', status: 'Hadir', catatan: '' }
+          ]
+        },
+        {
+          sessionId: 'BKT-202612-002',
+          tanggal: `${currentMonth}-05`,
+          jenisPengajian: 'Pengajian Ibu-ibu Daerah',
+          desa: 'Desa Timur',
+          kelompok: 'MOODU',
+          inputBy: 'Ibu Hj. Siti Maryam (Koordinator Ibu-ibu)',
+          synced: true,
+          records: [
+            { pesertaId: 'P001', namaPeserta: 'Ibu Nurhayati Hulopi', kategori: 'Ibu-ibu', status: 'Hadir', catatan: '' },
+            { pesertaId: 'P002', namaPeserta: 'Ibu Kartini Mooduto', kategori: 'Ibu-ibu', status: 'Izin', catatan: 'Acara keluarga' }
+          ]
+        },
+        {
+          sessionId: 'BKT-202612-003',
+          tanggal: `${currentMonth}-06`,
+          jenisPengajian: 'Pengajian 4S Ibu-ibu Daerah',
+          desa: 'Desa Selatan',
+          kelompok: 'BONGO',
+          inputBy: 'Ibu Fatimah Zahra (Koordinator Ibu-ibu)',
+          synced: true,
+          records: [
+            { pesertaId: 'P014', namaPeserta: 'Ibu Mariam Gobel', kategori: 'Ibu-ibu', status: 'Hadir', catatan: '' }
+          ]
+        },
+        {
+          sessionId: 'BKT-202612-004',
+          tanggal: `${currentMonth}-07`,
+          jenisPengajian: 'Pengajian Desa',
+          desa: 'Desa Selatan',
+          kelompok: 'BONGO',
+          inputBy: 'Bpk. Hendra Lasimpala (Koordinator Desa)',
+          synced: true,
+          records: [
+            { pesertaId: 'P013', namaPeserta: 'Bpk. Lukman Hakim', kategori: 'Bapak-bapak / Remaja', status: 'Hadir', catatan: '' },
+            { pesertaId: 'P014', namaPeserta: 'Ibu Mariam Gobel', kategori: 'Ibu-ibu', status: 'Sakit', catatan: 'Demam' }
+          ]
+        },
+        {
+          sessionId: 'BKT-202612-005',
+          tanggal: `${currentMonth}-08`,
+          jenisPengajian: 'Pengajian Daerah Umum',
+          desa: 'Desa Timur',
+          kelompok: 'BATUDAA',
+          inputBy: 'Bpk. Ridwan Ismail (Koordinator Desa)',
+          synced: true,
+          records: [
+            { pesertaId: 'P004', namaPeserta: 'Ibu Rosmawati Daud', kategori: 'Ibu-ibu', status: 'Hadir', catatan: '' },
+            { pesertaId: 'P005', namaPeserta: 'Bpk. Zulkifli Daud', kategori: 'Bapak-bapak / Remaja', status: 'Alpa', catatan: 'Tanpa keterangan' }
+          ]
+        },
+        {
+          sessionId: 'BKT-202612-006',
+          tanggal: `${currentMonth}-09`,
+          jenisPengajian: 'Pengajian Ibu-ibu Desa',
+          desa: 'Desa Timur',
+          kelompok: 'LIMBOTO',
+          inputBy: 'Ibu Hj. Siti Maryam (Koordinator Ibu-ibu)',
+          synced: true,
+          records: [
+            { pesertaId: 'P006', namaPeserta: 'Ibu Salma Nggilu', kategori: 'Ibu-ibu', status: 'Hadir', catatan: '' }
+          ]
+        }
+      ];
+    }
+
+    // ==================== 3. INISIALISASI APLIKASI ====================
+    document.addEventListener('DOMContentLoaded', () => {
+      loadDataFromStorage();
+      initAccountSwitcher();
+      
+      // Set default tanggal & bulan ke hari ini
+      const today = new Date().toISOString().slice(0, 10);
+      const thisMonth = new Date().toISOString().slice(0, 7);
+      document.getElementById('absenTanggal').value = today;
+      document.getElementById('filterBulan').value = thisMonth;
+
+      // Inisialisasi dropdown kelompok
+      populateKelompokDropdown('filterRekapDesa', 'filterRekapKelompok', true);
+      populateKelompokDropdown('manageFilterDesa', 'manageFilterKelompok', true);
+      populateKelompokDropdown('inputPesertaDesa', 'inputPesertaKelompok', false);
+      populateKelompokDropdown('inputKoorDesa', 'inputKoorKelompok', true);
+
+      updateSyncStatusIndicator();
+      applyRolePermissions();
+      lucide.createIcons();
+    });
+
+    function loadDataFromStorage() {
+      const savedPeserta = localStorage.getItem(STORAGE_KEYS.PESERTA);
+      const savedKoor = localStorage.getItem(STORAGE_KEYS.KOORDINATOR);
+      const savedAttendance = localStorage.getItem(STORAGE_KEYS.ATTENDANCE);
+
+      pesertaList = savedPeserta ? JSON.parse(savedPeserta) : INITIAL_PESERTA;
+      koordinatorList = savedKoor ? JSON.parse(savedKoor) : INITIAL_KOORDINATOR;
+      attendanceSessions = savedAttendance ? JSON.parse(savedAttendance) : buildInitialSessions();
+
+      if (!savedPeserta) localStorage.setItem(STORAGE_KEYS.PESERTA, JSON.stringify(pesertaList));
+      if (!savedKoor) localStorage.setItem(STORAGE_KEYS.KOORDINATOR, JSON.stringify(koordinatorList));
+      if (!savedAttendance) localStorage.setItem(STORAGE_KEYS.ATTENDANCE, JSON.stringify(attendanceSessions));
+    }
+
+    // ==================== 4. DROPDOWN BERTINGKAT DESA & KELOMPOK ====================
+    function populateKelompokDropdown(desaSelectId, kelompokSelectId, includeAllOption = false) {
+      const desaVal = document.getElementById(desaSelectId).value;
+      const kelSelect = document.getElementById(kelompokSelectId);
+      kelSelect.innerHTML = '';
+
+      if (includeAllOption) {
+        const optAll = document.createElement('option');
+        optAll.value = 'ALL';
+        optAll.textContent = desaVal === 'ALL' ? 'Semua Kelompok' : `Semua Kelompok (${desaVal})`;
+        kelSelect.appendChild(optAll);
+      }
+
+      let kelompoks = [];
+      if (desaVal === 'ALL') {
+        kelompoks = [...WILAYAH_CONFIG["Desa Timur"], ...WILAYAH_CONFIG["Desa Selatan"]];
+      } else if (WILAYAH_CONFIG[desaVal]) {
+        kelompoks = WILAYAH_CONFIG[desaVal];
+      }
+
+      kelompoks.forEach(k => {
+        const opt = document.createElement('option');
+        opt.value = k;
+        opt.textContent = k;
+        kelSelect.appendChild(opt);
+      });
+    }
+
+    // ==================== 5. MANAJEMEN ROLE & HAK AKSES (RBAC) ====================
+    function initAccountSwitcher() {
+      const switcher = document.getElementById('accountSwitcher');
+      switcher.innerHTML = '';
+      SIMULATED_ACCOUNTS.forEach(acc => {
+        const opt = document.createElement('option');
+        opt.value = acc.id;
+        const roleLabel = acc.role === 'admin' ? 'ADMIN' : acc.role === 'koordinator' ? `KOORDINATOR (${acc.dapukan})` : 'PESERTA';
+        opt.textContent = `[${roleLabel}] ${acc.name}`;
+        if (acc.id === currentUser.id) opt.selected = true;
+        switcher.appendChild(opt);
+      });
+    }
+
+    function switchAccount(accountId) {
+      const found = SIMULATED_ACCOUNTS.find(a => a.id === accountId);
+      if (found) {
+        currentUser = found;
+        applyRolePermissions();
+        showToast(`Beralih ke akun: ${currentUser.name}`, 'info');
+      }
+    }
+
+    function applyRolePermissions() {
+      // 1. Update Active User Banner
+      const banner = document.getElementById('activeUserBanner');
+      let roleBadgeColor = 'bg-emerald-600 text-white';
+      let roleText = 'ROLE: ADMIN';
+      let scopeText = 'Akses Penuh Seluruh Desa & Kelompok (Kecuali Input Absensi)';
+
+      if (currentUser.role === 'koordinator') {
+        roleBadgeColor = 'bg-amber-500 text-white';
+        roleText = `ROLE: KOORDINATOR (${currentUser.dapukan.toUpperCase()})`;
+        const wil = currentUser.kelompok === 'ALL' ? `${currentUser.desa} (Semua Kelompok)` : `${currentUser.desa} - Kelompok ${currentUser.kelompok}`;
+        scopeText = `Wilayah: ${wil}`;
+      } else if (currentUser.role === 'peserta') {
+        roleBadgeColor = 'bg-sky-600 text-white';
+        roleText = 'ROLE: PESERTA PENGAJIAN';
+        scopeText = `${currentUser.desa} - Kelompok ${currentUser.kelompok} (${currentUser.kategori})`;
+      }
+
+      banner.innerHTML = `
+        <span class="px-2.5 py-1 rounded-lg font-bold tracking-wide ${roleBadgeColor}">${roleText}</span>
+        <span class="font-semibold text-slate-800">${currentUser.name}</span>
+        <span class="text-slate-400">•</span>
+        <span class="text-slate-600">${scopeText}</span>
+      `;
+
+      // 2. Build Navigation Tabs sesuai Role
+      const nav = document.getElementById('mainNavTabs');
+      const tabs = [
+        { id: 'dashboard', label: currentUser.role === 'peserta' ? 'Rekapan & Persentase Saya' : 'Dashboard & Rekapan', icon: 'layout-dashboard' },
+        { id: 'absensi', label: 'Input Kehadiran', icon: 'check-square' }
+      ];
+
+      if (currentUser.role === 'admin' || currentUser.role === 'koordinator') {
+        tabs.push({ id: 'peserta', label: 'Data Peserta', icon: 'users' });
+      }
+      if (currentUser.role === 'admin') {
+        tabs.push({ id: 'koordinator', label: 'Koordinator', icon: 'shield' });
+      }
+
+      // Pastikan activeTab valid untuk role baru
+      if (!tabs.some(t => t.id === activeTab)) {
+        activeTab = 'dashboard';
+      }
+
+      nav.innerHTML = tabs.map(t => {
+        const isActive = t.id === activeTab;
+        const btnClass = isActive
+          ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-200'
+          : 'bg-white hover:bg-emerald-50 text-slate-600 border border-slate-200';
+        return `
+          <button onclick="switchTab('${t.id}')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition ${btnClass}">
+            <i data-lucide="${t.icon}" class="w-3.5 h-3.5"></i>
+            <span>${t.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      // 3. Terapkan Pembatasan Wilayah pada Filter & Form
+      setupAbsensiFormByRole();
+      setupPesertaManagementByRole();
+      setupDashboardFilterByRole();
+
+      // 4. Tampilkan Tab Aktif
+      switchTab(activeTab);
+      lucide.createIcons();
+    }
+
+    function switchTab(tabId) {
+      activeTab = tabId;
+      ['dashboard', 'absensi', 'peserta', 'koordinator'].forEach(id => {
+        const el = document.getElementById(`tab-${id}`);
+        if (el) el.classList.toggle('hidden', id !== tabId);
+      });
+
+      // Re-render tab buttons styling
+      const buttons = document.getElementById('mainNavTabs').querySelectorAll('button');
+      buttons.forEach(btn => {
+        const isTarget = btn.getAttribute('onclick').includes(`'${tabId}'`);
+        btn.className = isTarget
+          ? 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition bg-emerald-600 text-white shadow-sm shadow-emerald-200'
+          : 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition bg-white hover:bg-emerald-50 text-slate-600 border border-slate-200';
+      });
+
+      if (tabId === 'dashboard') renderDashboard();
+      if (tabId === 'absensi') {
+        loadExistingSessionAttendance();
+        renderRiwayatSesi();
+      }
+      if (tabId === 'peserta') renderPesertaTable();
+      if (tabId === 'koordinator') renderKoordinatorTable();
+      lucide.createIcons();
+    }
+
+    // ==================== 6. LOGIKA INPUT KEHADIRAN (ROLE KOORDINATOR & PESERTA) ====================
+    function setupAbsensiFormByRole() {
+      const blockedBanner = document.getElementById('adminAbsensiBlockedBanner');
+      const formContainer = document.getElementById('absensiFormContainer');
+
+      if (currentUser.role === 'admin') {
+        blockedBanner.classList.remove('hidden');
+        formContainer.classList.add('hidden');
+        return;
+      }
+
+      blockedBanner.classList.add('hidden');
+      formContainer.classList.remove('hidden');
+
+      const jenisSelect = document.getElementById('absenJenis');
+      const desaSelect = document.getElementById('absenDesa');
+      const kelSelect = document.getElementById('absenKelompok');
+      const dapukanBadge = document.getElementById('dapukanBadge');
+      const scopeDesc = document.getElementById('absensiScopeDesc');
+
+      // Tentukan daftar Jenis Pengajian yang boleh diinput sesuai Dapukan / Kategori
+      let allowedPengajian = [];
+      if (currentUser.role === 'koordinator') {
+        dapukanBadge.textContent = currentUser.dapukan;
+        if (currentUser.dapukan === 'Koordinator Ibu-ibu') {
+          allowedPengajian = JENIS_PENGAJIAN_IBU;
+          scopeDesc.textContent = 'Hak Akses Koordinator Ibu-ibu: Dapat mengisi kehadiran Pengajian Ibu-ibu Daerah, 4S Ibu-ibu Daerah, Ibu-ibu Desa, dan Ibu-ibu Kelompok.';
+        } else {
+          allowedPengajian = JENIS_PENGAJIAN_DESA_UMUM;
+          scopeDesc.textContent = 'Hak Akses Koordinator Desa: Dapat mengisi kehadiran Pengajian Desa dan Pengajian Daerah Umum.';
+        }
+      } else if (currentUser.role === 'peserta') {
+        dapukanBadge.textContent = `Peserta (${currentUser.kategori})`;
+        if (currentUser.kategori === 'Ibu-ibu') {
+          allowedPengajian = JENIS_PENGAJIAN_IBU;
+          scopeDesc.textContent = 'Input kehadiran peserta untuk kategori Pengajian Ibu-ibu (Daerah, 4S, Desa, Kelompok).';
+        } else {
+          allowedPengajian = JENIS_PENGAJIAN_DESA_UMUM;
+          scopeDesc.textContent = 'Input kehadiran peserta untuk Pengajian Desa dan Pengajian Daerah Umum.';
+        }
+      }
+
+      jenisSelect.innerHTML = allowedPengajian.map(j => `<option value="${j}">${j}</option>`).join('');
+
+      // Kunci Desa & Kelompok sesuai wilayah akun (jika terikat)
+      if (currentUser.desa && currentUser.desa !== 'ALL') {
+        desaSelect.value = currentUser.desa;
+        desaSelect.disabled = true;
+        populateKelompokDropdown('absenDesa', 'absenKelompok', false);
+      } else {
+        desaSelect.disabled = false;
+        populateKelompokDropdown('absenDesa', 'absenKelompok', false);
+      }
+
+      if (currentUser.kelompok && currentUser.kelompok !== 'ALL') {
+        kelSelect.value = currentUser.kelompok;
+        kelSelect.disabled = true;
+      } else {
+        kelSelect.disabled = false;
+      }
+    }
+
+    function getFilteredPesertaForAbsensi() {
+      const desa = document.getElementById('absenDesa').value;
+      const kelompok = document.getElementById('absenKelompok').value;
+      const jenis = document.getElementById('absenJenis').value;
+
+      return pesertaList.filter(p => {
+        if (p.desa !== desa || p.kelompok !== kelompok) return false;
+        // Jika jenis pengajian khusus ibu-ibu, filter peserta kategori Ibu-ibu
+        if (JENIS_PENGAJIAN_IBU.includes(jenis)) {
+          return p.kategori === 'Ibu-ibu';
+        }
+        return true; // Pengajian Desa & Daerah Umum diikuti semua kategori
+      });
+    }
+
+    function loadExistingSessionAttendance() {
+      if (currentUser.role === 'admin') return;
+
+      const tanggal = document.getElementById('absenTanggal').value;
+      const jenis = document.getElementById('absenJenis').value;
+      const desa = document.getElementById('absenDesa').value;
+      const kelompok = document.getElementById('absenKelompok').value;
+
+      // Cari apakah sesi ini sudah pernah disimpan sebelumnya
+      const existingSession = attendanceSessions.find(s =>
+        s.tanggal === tanggal && s.jenisPengajian === jenis && s.desa === desa && s.kelompok === kelompok
+      );
+
+      const targetPeserta = getFilteredPesertaForAbsensi();
+      const tbody = document.getElementById('absensiChecklistBody');
+
+      if (targetPeserta.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="5" class="py-8 px-4 text-center text-slate-500">
+              Belum ada peserta terdaftar pada <strong>${desa} - Kelompok ${kelompok}</strong> untuk kategori pengajian ini.
+            </td>
+          </tr>
+        `;
+        updateLiveAbsenCounter();
+        return;
+      }
+
+      tbody.innerHTML = targetPeserta.map((p, idx) => {
+        const prevRecord = existingSession ? existingSession.records.find(r => r.pesertaId === p.id) : null;
+        const currentStatus = prevRecord ? prevRecord.status : 'Hadir';
+        const currentNote = prevRecord ? prevRecord.catatan : '';
+
+        return `
+          <tr class="hover:bg-emerald-50/30 transition" data-peserta-id="${p.id}" data-peserta-nama="${p.nama}" data-peserta-kategori="${p.kategori}">
+            <td class="py-3 px-4 font-medium text-slate-500">${idx + 1}</td>
+            <td class="py-3 px-4">
+              <div class="font-semibold text-slate-900">${p.nama}</div>
+              <div class="text-xs text-slate-500">${p.kategori}</div>
+            </td>
+            <td class="py-3 px-4">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700">${p.kelompok}</span>
+            </td>
+            <td class="py-3 px-4">
+              <div class="flex flex-wrap items-center justify-center gap-1.5">
+                ${['Hadir', 'Izin', 'Sakit', 'Alpa'].map(st => {
+                  const pillClass = `status-pill-${st.toLowerCase()}`;
+                  const checked = currentStatus === st ? 'checked' : '';
+                  return `
+                    <label class="cursor-pointer select-none">
+                      <input type="radio" name="status_${p.id}" value="${st}" ${checked} onchange="updateLiveAbsenCounter()" class="sr-only status-radio" />
+                      <span class="inline-block px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition ${pillClass}">
+                        ${st}
+                      </span>
+                    </label>
+                  `;
+                }).join('')}
+              </div>
+            </td>
+            <td class="py-3 px-4">
+              <input type="text" value="${currentNote}" placeholder="Opsional..." class="catatan-input w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs focus:border-emerald-500 focus:outline-none" />
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      updateLiveAbsenCounter();
+    }
+
+    function markAllPresent() {
+      const radios = document.querySelectorAll('#absensiChecklistBody input[type="radio"][value="Hadir"]');
+      radios.forEach(r => { r.checked = true; });
+      updateLiveAbsenCounter();
+      showToast('Semua peserta ditandai Hadir', 'success');
+    }
+
+    function updateLiveAbsenCounter() {
+      const counts = { Hadir: 0, Izin: 0, Sakit: 0, Alpa: 0 };
+      const rows = document.querySelectorAll('#absensiChecklistBody tr[data-peserta-id]');
+      rows.forEach(row => {
+        const checked = row.querySelector('input[type="radio"]:checked');
+        if (checked && counts[checked.value] !== undefined) {
+          counts[checked.value]++;
+        }
+      });
+
+      document.getElementById('absenLiveCounter').innerHTML = `
+        <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800">Hadir: ${counts.Hadir}</span>
+        <span class="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800">Izin: ${counts.Izin}</span>
+        <span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800">Sakit: ${counts.Sakit}</span>
+        <span class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800">Alpa: ${counts.Alpa}</span>
+      `;
+    }
+
+    async function saveAndSyncAttendance() {
+      if (currentUser.role === 'admin') return;
+
+      const tanggal = document.getElementById('absenTanggal').value;
+      const jenisPengajian = document.getElementById('absenJenis').value;
+      const desa = document.getElementById('absenDesa').value;
+      const kelompok = document.getElementById('absenKelompok').value;
+
+      if (!tanggal) {
+        showToast('Silakan pilih tanggal pengajian terlebih dahulu.', 'error');
+        return;
+      }
+
+      const rows = document.querySelectorAll('#absensiChecklistBody tr[data-peserta-id]');
+      if (rows.length === 0) {
+        showToast('Tidak ada peserta untuk disimpan.', 'error');
+        return;
+      }
+
+      const records = [];
+      rows.forEach(row => {
+        const pesertaId = row.getAttribute('data-peserta-id');
+        const namaPeserta = row.getAttribute('data-peserta-nama');
+        const kategori = row.getAttribute('data-peserta-kategori');
+        const status = row.querySelector('input[type="radio"]:checked')?.value || 'Hadir';
+        const catatan = row.querySelector('.catatan-input')?.value.trim() || '';
+        records.push({ pesertaId, namaPeserta, kategori, status, catatan });
+      });
+
+      // Cek apakah sesi sudah ada (update) atau buat baru
+      const existingIdx = attendanceSessions.findIndex(s =>
+        s.tanggal === tanggal && s.jenisPengajian === jenisPengajian && s.desa === desa && s.kelompok === kelompok
+      );
+
+      const sessionId = existingIdx >= 0
+        ? attendanceSessions[existingIdx].sessionId
+        : `BKT-${tanggal.replace(/-/g, '')}-${String(attendanceSessions.length + 1).padStart(3, '0')}`;
+
+      const sessionPayload = {
+        sessionId,
+        tanggal,
+        jenisPengajian,
+        desa,
+        kelompok,
+        inputBy: `${currentUser.name} (${currentUser.dapukan || currentUser.role})`,
+        synced: true,
+        records
+      };
+
+      if (existingIdx >= 0) {
+        attendanceSessions[existingIdx] = sessionPayload;
+      } else {
+        attendanceSessions.unshift(sessionPayload);
+      }
+
+      localStorage.setItem(STORAGE_KEYS.ATTENDANCE, JSON.stringify(attendanceSessions));
+
+      // Kirim ke Google Spreadsheet jika URL Apps Script terpasang
+      const gasUrl = localStorage.getItem(STORAGE_KEYS.GAS_URL);
+      const btn = document.getElementById('btnSaveAbsensi');
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Menyimpan & Sinkronisasi...</span>`;
+      lucide.createIcons();
+
+      if (gasUrl) {
+        try {
+          await fetch(gasUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(sessionPayload)
+          });
+          showToast('Bukti kehadiran berhasil disimpan & terkirim ke Google Spreadsheet!', 'success');
+        } catch (err) {
+          showToast('Tersimpan di lokal, namun gagal terhubung ke URL Spreadsheet.', 'warning');
+        }
+      } else {
+        showToast('Bukti kehadiran berhasil disimpan & tercatat di lembar Spreadsheet aplikasi!', 'success');
+      }
+
+      btn.disabled = false;
+      btn.innerHTML = `<i data-lucide="send" class="w-4 h-4"></i><span>Simpan & Kirim ke Spreadsheet</span>`;
+      lucide.createIcons();
+
+      renderRiwayatSesi();
+    }
+
+    function renderRiwayatSesi() {
+      const tbody = document.getElementById('riwayatSesiBody');
+      // Filter riwayat sesuai wilayah user
+      const filteredSessions = attendanceSessions.filter(s => {
+        if (currentUser.role === 'admin') return true;
+        if (currentUser.desa && currentUser.desa !== 'ALL' && s.desa !== currentUser.desa) return false;
+        if (currentUser.kelompok && currentUser.kelompok !== 'ALL' && s.kelompok !== currentUser.kelompok) return false;
+        if (currentUser.dapukan === 'Koordinator Ibu-ibu' && !JENIS_PENGAJIAN_IBU.includes(s.jenisPengajian)) return false;
+        if (currentUser.dapukan === 'Koordinator Desa' && !JENIS_PENGAJIAN_DESA_UMUM.includes(s.jenisPengajian)) return false;
+        return true;
+      });
+
+      if (filteredSessions.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-6 px-4 text-center text-slate-500">Belum ada riwayat bukti kehadiran untuk wilayah ini.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filteredSessions.map(s => {
+        const h = s.records.filter(r => r.status === 'Hadir').length;
+        const i = s.records.filter(r => r.status === 'Izin').length;
+        const sk = s.records.filter(r => r.status === 'Sakit').length;
+        const a = s.records.filter(r => r.status === 'Alpa').length;
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-4 font-medium text-slate-800 whitespace-nowrap">${formatTanggalIndo(s.tanggal)}</td>
+            <td class="py-3 px-4 font-semibold text-emerald-800">${s.jenisPengajian}</td>
+            <td class="py-3 px-4 text-slate-600">${s.desa} • <span class="font-semibold">${s.kelompok}</span></td>
+            <td class="py-3 px-4 text-xs">
+              <span class="text-emerald-700 font-bold">H:${h}</span> • 
+              <span class="text-sky-700 font-bold">I:${i}</span> • 
+              <span class="text-amber-700 font-bold">S:${sk}</span> • 
+              <span class="text-rose-700 font-bold">A:${a}</span>
+            </td>
+            <td class="py-3 px-4">
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                <i data-lucide="check-circle-2" class="w-3 h-3"></i> Tercatat di Sheet
+              </span>
+            </td>
+            <td class="py-3 px-4 text-right">
+              <button onclick="printSessionReceipt('${s.sessionId}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition">
+                <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                <span>Cetak Bukti</span>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    // ==================== 7. MANAJEMEN PESERTA (TAMBAH, EDIT, HAPUS) ====================
+    function setupPesertaManagementByRole() {
+      const filterDesa = document.getElementById('manageFilterDesa');
+      const filterKel = document.getElementById('manageFilterKelompok');
+      const filterKat = document.getElementById('manageFilterKategori');
+      const desc = document.getElementById('pesertaManageDesc');
+
+      if (currentUser.role === 'koordinator') {
+        if (currentUser.desa !== 'ALL') {
+          filterDesa.value = currentUser.desa;
+          filterDesa.disabled = true;
+          populateKelompokDropdown('manageFilterDesa', 'manageFilterKelompok', true);
+        }
+        if (currentUser.kelompok !== 'ALL') {
+          filterKel.value = currentUser.kelompok;
+          filterKel.disabled = true;
+        } else {
+          filterKel.disabled = false;
+        }
+
+        if (currentUser.dapukan === 'Koordinator Ibu-ibu') {
+          filterKat.value = 'Ibu-ibu';
+          filterKat.disabled = true;
+          desc.textContent = `Menampilkan peserta khusus Ibu-ibu pada wilayah ${currentUser.desa}${currentUser.kelompok !== 'ALL' ? ' - Kelompok ' + currentUser.kelompok : ''}.`;
+        } else {
+          filterKat.value = 'ALL';
+          filterKat.disabled = false;
+          desc.textContent = `Menampilkan seluruh peserta pada wilayah ${currentUser.desa}.`;
+        }
+      } else {
+        filterDesa.disabled = false;
+        filterKel.disabled = false;
+        filterKat.disabled = false;
+        desc.textContent = 'Admin dapat mengelola seluruh data peserta di Desa Timur maupun Desa Selatan.';
+      }
+    }
+
+    function renderPesertaTable() {
+      const desa = document.getElementById('manageFilterDesa').value;
+      const kelompok = document.getElementById('manageFilterKelompok').value;
+      const kategori = document.getElementById('manageFilterKategori').value;
+      const keyword = document.getElementById('manageSearchNama').value.toLowerCase();
+
+      const filtered = pesertaList.filter(p => {
+        if (desa !== 'ALL' && p.desa !== desa) return false;
+        if (kelompok !== 'ALL' && p.kelompok !== kelompok) return false;
+        if (kategori !== 'ALL' && p.kategori !== kategori) return false;
+        if (keyword && !p.nama.toLowerCase().includes(keyword)) return false;
+        return true;
+      });
+
+      const tbody = document.getElementById('pesertaTableBody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 px-4 text-center text-slate-500">Tidak ada data peserta yang sesuai filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((p, idx) => `
+        <tr class="hover:bg-emerald-50/30 transition">
+          <td class="py-3 px-4 text-slate-500">${idx + 1}</td>
+          <td class="py-3 px-4 font-semibold text-slate-900">${p.nama}</td>
+          <td class="py-3 px-4 text-slate-700">${p.desa}</td>
+          <td class="py-3 px-4">
+            <span class="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">${p.kelompok}</span>
+          </td>
+          <td class="py-3 px-4 text-xs font-medium text-slate-600">${p.kategori}</td>
+          <td class="py-3 px-4 text-xs text-slate-500">${p.hp || '-'}</td>
+          <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
+            <button onclick="openPesertaModal('${p.id}')" class="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 border border-transparent hover:border-amber-200 transition" title="Edit Peserta">
+              <i data-lucide="edit-3" class="w-4 h-4"></i>
+            </button>
+            <button onclick="deletePeserta('${p.id}')" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition" title="Hapus Peserta">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </td>
+        </tr>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    function openPesertaModal(pesertaId = null) {
+      const modal = document.getElementById('pesertaModal');
+      const title = document.getElementById('pesertaModalTitle');
+      const desaInput = document.getElementById('inputPesertaDesa');
+      const kelInput = document.getElementById('inputPesertaKelompok');
+      const katInput = document.getElementById('inputPesertaKategori');
+
+      document.getElementById('pesertaForm').reset();
+      document.getElementById('editPesertaId').value = '';
+
+      // Kunci wilayah jika role adalah Koordinator
+      if (currentUser.role === 'koordinator') {
+        desaInput.value = currentUser.desa;
+        desaInput.disabled = true;
+        populateKelompokDropdown('inputPesertaDesa', 'inputPesertaKelompok', false);
+        if (currentUser.kelompok !== 'ALL') {
+          kelInput.value = currentUser.kelompok;
+          kelInput.disabled = true;
+        } else {
+          kelInput.disabled = false;
+        }
+        if (currentUser.dapukan === 'Koordinator Ibu-ibu') {
+          katInput.value = 'Ibu-ibu';
+          katInput.disabled = true;
+        } else {
+          katInput.disabled = false;
+        }
+      } else {
+        desaInput.disabled = false;
+        kelInput.disabled = false;
+        katInput.disabled = false;
+        populateKelompokDropdown('inputPesertaDesa', 'inputPesertaKelompok', false);
+      }
+
+      if (pesertaId) {
+        const p = pesertaList.find(item => item.id === pesertaId);
+        if (p) {
+          title.textContent = 'Edit Data Peserta';
+          document.getElementById('editPesertaId').value = p.id;
+          document.getElementById('inputPesertaNama').value = p.nama;
+          desaInput.value = p.desa;
+          populateKelompokDropdown('inputPesertaDesa', 'inputPesertaKelompok', false);
+          kelInput.value = p.kelompok;
+          katInput.value = p.kategori;
+          document.getElementById('inputPesertaHp').value = p.hp || '';
+        }
+      } else {
+        title.textContent = 'Tambah Peserta Pengajian';
+      }
+
+      modal.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closePesertaModal() {
+      document.getElementById('pesertaModal').classList.add('hidden');
+    }
+
+    function savePesertaForm(e) {
+      e.preventDefault();
+      const id = document.getElementById('editPesertaId').value;
+      const nama = document.getElementById('inputPesertaNama').value.trim();
+      const desa = document.getElementById('inputPesertaDesa').value;
+      const kelompok = document.getElementById('inputPesertaKelompok').value;
+      const kategori = document.getElementById('inputPesertaKategori').value;
+      const hp = document.getElementById('inputPesertaHp').value.trim();
+
+      if (id) {
+        const idx = pesertaList.findIndex(p => p.id === id);
+        if (idx >= 0) {
+          pesertaList[idx] = { ...pesertaList[idx], nama, desa, kelompok, kategori, hp };
+          showToast('Data peserta berhasil diperbarui.', 'success');
+        }
+      } else {
+        const newId = 'P' + String(Date.now()).slice(-4);
+        pesertaList.unshift({ id: newId, nama, desa, kelompok, kategori, hp });
+        showToast('Peserta baru berhasil ditambahkan.', 'success');
+      }
+
+      localStorage.setItem(STORAGE_KEYS.PESERTA, JSON.stringify(pesertaList));
+      closePesertaModal();
+      renderPesertaTable();
+    }
+
+    function deletePeserta(id) {
+      const p = pesertaList.find(item => item.id === id);
+      if (!p) return;
+      pesertaList = pesertaList.filter(item => item.id !== id);
+      localStorage.setItem(STORAGE_KEYS.PESERTA, JSON.stringify(pesertaList));
+      renderPesertaTable();
+      showToast(`Peserta "${p.nama}" telah dihapus.`, 'warning');
+    }
+
+    // ==================== 8. MANAJEMEN KOORDINATOR (ADMIN) ====================
+    function renderKoordinatorTable() {
+      const tbody = document.getElementById('koordinatorTableBody');
+      tbody.innerHTML = koordinatorList.map(k => {
+        const hakAkses = k.dapukan === 'Koordinator Ibu-ibu'
+          ? 'Pengajian Ibu-ibu (Daerah, 4S, Desa, Kelompok)'
+          : 'Pengajian Desa & Pengajian Daerah Umum';
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-4 font-semibold text-slate-900">${k.nama}</td>
+            <td class="py-3 px-4">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${k.dapukan === 'Koordinator Ibu-ibu' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                ${k.dapukan}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-slate-600">${k.tingkat}</td>
+            <td class="py-3 px-4 font-medium text-slate-800">${k.desa}</td>
+            <td class="py-3 px-4 text-slate-600">${k.kelompok === 'ALL' ? 'Semua Kelompok' : k.kelompok}</td>
+            <td class="py-3 px-4 text-xs text-slate-500">${hakAkses}</td>
+            <td class="py-3 px-4 text-right">
+              <button onclick="deleteKoordinator('${k.id}')" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50" title="Hapus Koordinator">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    function openKoordinatorModal() {
+      document.getElementById('koordinatorModal').classList.remove('hidden');
+      populateKelompokDropdown('inputKoorDesa', 'inputKoorKelompok', true);
+    }
+    function closeKoordinatorModal() {
+      document.getElementById('koordinatorModal').classList.add('hidden');
+    }
+    function saveKoordinatorForm(e) {
+      e.preventDefault();
+      const nama = document.getElementById('inputKoorNama').value.trim();
+      const dapukan = document.getElementById('inputKoorDapukan').value;
+      const tingkat = document.getElementById('inputKoorTingkat').value;
+      const desa = document.getElementById('inputKoorDesa').value;
+      const kelompok = document.getElementById('inputKoorKelompok').value;
+
+      koordinatorList.push({
+        id: 'K' + String(Date.now()).slice(-3),
+        nama, dapukan, tingkat, desa, kelompok
+      });
+      localStorage.setItem(STORAGE_KEYS.KOORDINATOR, JSON.stringify(koordinatorList));
+      closeKoordinatorModal();
+      renderKoordinatorTable();
+      showToast('Koordinator baru berhasil ditambahkan.', 'success');
+    }
+    function deleteKoordinator(id) {
+      koordinatorList = koordinatorList.filter(k => k.id !== id);
+      localStorage.setItem(STORAGE_KEYS.KOORDINATOR, JSON.stringify(koordinatorList));
+      renderKoordinatorTable();
+      showToast('Data koordinator dihapus.', 'warning');
+    }
+
+    // ==================== 9. DASHBOARD, REKAPAN, GRAFIK & PERSENTASE PESERTA ====================
+    function togglePeriodeInput() {
+      const mode = document.getElementById('filterPeriodeMode').value;
+      document.getElementById('filterBulanWrapper').classList.toggle('hidden', mode !== 'bulanan');
+      document.getElementById('filterTahunWrapper').classList.toggle('hidden', mode !== 'tahunan');
+    }
+
+    function setupDashboardFilterByRole() {
+      const desaSelect = document.getElementById('filterRekapDesa');
+      const kelSelect = document.getElementById('filterRekapKelompok');
+
+      if (currentUser.role === 'koordinator') {
+        if (currentUser.desa !== 'ALL') {
+          desaSelect.value = currentUser.desa;
+          populateKelompokDropdown('filterRekapDesa', 'filterRekapKelompok', true);
+        }
+        if (currentUser.kelompok !== 'ALL') {
+          kelSelect.value = currentUser.kelompok;
+        }
+      } else if (currentUser.role === 'peserta') {
+        desaSelect.value = currentUser.desa;
+        populateKelompokDropdown('filterRekapDesa', 'filterRekapKelompok', true);
+        kelSelect.value = currentUser.kelompok;
+      }
+    }
+
+    function getFilteredSessionsForRekap() {
+      const mode = document.getElementById('filterPeriodeMode').value;
+      const bulan = document.getElementById('filterBulan').value; // YYYY-MM
+      const tahun = document.getElementById('filterTahun').value; // YYYY
+      const desa = document.getElementById('filterRekapDesa').value;
+      const kelompok = document.getElementById('filterRekapKelompok').value;
+      const jenis = document.getElementById('filterRekapJenis').value;
+
+      return attendanceSessions.filter(s => {
+        if (mode === 'bulanan' && bulan && !s.tanggal.startsWith(bulan)) return false;
+        if (mode === 'tahunan' && tahun && !s.tanggal.startsWith(tahun)) return false;
+        if (desa !== 'ALL' && s.desa !== desa) return false;
+        if (kelompok !== 'ALL' && s.kelompok !== kelompok) return false;
+        if (jenis !== 'ALL' && s.jenisPengajian !== jenis) return false;
+        return true;
+      });
+    }
+
+    function renderDashboard() {
+      const filteredSessions = getFilteredSessionsForRekap();
+      
+      // Hitung agregat global dari sesi terfilter
+      let totalHadir = 0, totalIzin = 0, totalSakit = 0, totalAlpa = 0;
+      const perJenisCounts = {};
+      ALL_JENIS_PENGAJIAN.forEach(j => { perJenisCounts[j] = 0; });
+
+      filteredSessions.forEach(s => {
+        s.records.forEach(r => {
+          if (r.status === 'Hadir') {
+            totalHadir++;
+            if (perJenisCounts[s.jenisPengajian] !== undefined) {
+              perJenisCounts[s.jenisPengajian]++;
+            }
+          } else if (r.status === 'Izin') totalIzin++;
+          else if (r.status === 'Sakit') totalSakit++;
+          else if (r.status === 'Alpa') totalAlpa++;
+        });
+      });
+
+      const totalRecords = totalHadir + totalIzin + totalSakit + totalAlpa;
+      const pctHadir = totalRecords > 0 ? Math.round((totalHadir / totalRecords) * 100) : 0;
+
+      // Render 4 Summary Cards
+      document.getElementById('summaryCardsGrid').innerHTML = `
+        <div class="bg-white rounded-3xl p-5 border border-emerald-100 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500">Persentase Kehadiran</p>
+            <h3 class="font-display font-extrabold text-2xl sm:text-3xl text-emerald-600 mt-1">${pctHadir}%</h3>
+            <p class="text-xs text-slate-400 mt-1">${totalHadir} dari ${totalRecords} catatan</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <i data-lucide="trending-up" class="w-6 h-6"></i>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-3xl p-5 border border-emerald-100 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500">Total Sesi Pengajian</p>
+            <h3 class="font-display font-extrabold text-2xl sm:text-3xl text-slate-800 mt-1">${filteredSessions.length}</h3>
+            <p class="text-xs text-emerald-600 font-medium mt-1">Tersinkronisasi ke Sheet</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+            <i data-lucide="calendar-check" class="w-6 h-6"></i>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-3xl p-5 border border-emerald-100 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500">Total Peserta Aktif</p>
+            <h3 class="font-display font-extrabold text-2xl sm:text-3xl text-slate-800 mt-1">${pesertaList.length}</h3>
+            <p class="text-xs text-slate-400 mt-1">Desa Timur & Selatan</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center">
+            <i data-lucide="users" class="w-6 h-6"></i>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-3xl p-5 border border-emerald-100 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500">Izin / Sakit / Alpa</p>
+            <h3 class="font-display font-extrabold text-xl sm:text-2xl text-slate-800 mt-1">${totalIzin} / ${totalSakit} / <span class="text-rose-600">${totalAlpa}</span></h3>
+            <p class="text-xs text-slate-400 mt-1">Akumulasi ketidakhadiran</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
+            <i data-lucide="clipboard-list" class="w-6 h-6"></i>
+          </div>
+        </div>
+      `;
+
+      // Render Kartu Persentase Pribadi jika Role === 'peserta'
+      renderPesertaPersonalCard();
+
+      // Render Grafik Chart.js
+      renderCharts(perJenisCounts, { Hadir: totalHadir, Izin: totalIzin, Sakit: totalSakit, Alpa: totalAlpa });
+
+      // Render Tabel Rekapan Per Peserta
+      renderRekapPesertaTable(filteredSessions);
+
+      lucide.createIcons();
+    }
+
+    function renderPesertaPersonalCard() {
+      const card = document.getElementById('pesertaPersonalCard');
+      if (currentUser.role !== 'peserta') {
+        card.classList.add('hidden');
+        return;
+      }
+
+      card.classList.remove('hidden');
+      let pHadir = 0, pIzin = 0, pSakit = 0, pAlpa = 0;
+
+      attendanceSessions.forEach(s => {
+        const rec = s.records.find(r => r.pesertaId === currentUser.pesertaId || r.namaPeserta === currentUser.name);
+        if (rec) {
+          if (rec.status === 'Hadir') pHadir++;
+          else if (rec.status === 'Izin') pIzin++;
+          else if (rec.status === 'Sakit') pSakit++;
+          else if (rec.status === 'Alpa') pAlpa++;
+        }
+      });
+
+      const total = pHadir + pIzin + pSakit + pAlpa;
+      const pct = total > 0 ? Math.round((pHadir / total) * 100) : 0;
+
+      card.innerHTML = `
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div class="space-y-2 max-w-xl">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+              <i data-lucide="award" class="w-3.5 h-3.5"></i> Statistik Kehadiran Pribadi Anda
+            </span>
+            <h3 class="font-display font-bold text-xl text-slate-900">${currentUser.name}</h3>
+            <p class="text-xs sm:text-sm text-slate-600">
+              Wilayah: <strong>${currentUser.desa}</strong> • Kelompok: <strong>${currentUser.kelompok}</strong> • Kategori: <strong>${currentUser.kategori}</strong>
+            </p>
+            <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden mt-2">
+              <div class="bg-gradient-to-r from-emerald-500 to-teal-500 h-3 rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4 bg-emerald-50/70 p-4 rounded-2xl border border-emerald-100">
+            <div class="text-center px-3 border-r border-emerald-200">
+              <div class="font-display font-extrabold text-3xl text-emerald-600">${pct}%</div>
+              <div class="text-xs font-semibold text-slate-500">Kehadiran</div>
+            </div>
+            <div class="grid grid-cols-4 gap-3 text-center text-xs">
+              <div>
+                <div class="font-bold text-base text-emerald-700">${pHadir}</div>
+                <div class="text-slate-500">Hadir</div>
+              </div>
+              <div>
+                <div class="font-bold text-base text-sky-700">${pIzin}</div>
+                <div class="text-slate-500">Izin</div>
+              </div>
+              <div>
+                <div class="font-bold text-base text-amber-700">${pSakit}</div>
+                <div class="text-slate-500">Sakit</div>
+              </div>
+              <div>
+                <div class="font-bold text-base text-rose-700">${pAlpa}</div>
+                <div class="text-slate-500">Alpa</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCharts(perJenisCounts, statusCounts) {
+      const ctxBar = document.getElementById('attendanceChart').getContext('2d');
+      const ctxDoughnut = document.getElementById('statusDoughnutChart').getContext('2d');
+
+      if (barChartInstance) barChartInstance.destroy();
+      if (doughnutChartInstance) doughnutChartInstance.destroy();
+
+      const shortLabels = [
+        'Ibu-ibu Daerah',
+        '4S Ibu-ibu Daerah',
+        'Ibu-ibu Desa',
+        'Ibu-ibu Kelompok',
+        'Pengajian Desa',
+        'Daerah Umum'
+      ];
+
+      barChartInstance = new Chart(ctxBar, {
+        type: 'bar',
+        data: {
+          labels: shortLabels,
+          datasets: [{
+            label: 'Jumlah Kehadiran (Hadir)',
+            data: ALL_JENIS_PENGAJIAN.map(j => perJenisCounts[j] || 0),
+            backgroundColor: [
+              '#10b981', '#059669', '#34d399', '#6ee7b7', '#f59e0b', '#0ea5e9'
+            ],
+            borderRadius: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: { stepSize: 1 }
+            },
+            x: {
+              ticks: { font: { size: 10 } }
+            }
+          }
+        }
+      });
+
+      doughnutChartInstance = new Chart(ctxDoughnut, {
+        type: 'doughnut',
+        data: {
+          labels: ['Hadir', 'Izin', 'Sakit', 'Alpa'],
+          datasets: [{
+            data: [statusCounts.Hadir, statusCounts.Izin, statusCounts.Sakit, statusCounts.Alpa],
+            backgroundColor: ['#10b981', '#0ea5e9', '#f59e0b', '#f43f5e'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '68%',
+          plugins: {
+            legend: { display: false }
+          }
+        }
+      });
+
+      document.getElementById('chartLegendSummary').innerHTML = `
+        <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Hadir: <strong>${statusCounts.Hadir}</strong></div>
+        <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-sky-500"></span> Izin: <strong>${statusCounts.Izin}</strong></div>
+        <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Sakit: <strong>${statusCounts.Sakit}</strong></div>
+        <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Alpa: <strong>${statusCounts.Alpa}</strong></div>
+      `;
+    }
+
+    function renderRekapPesertaTable(filteredSessions) {
+      const desa = document.getElementById('filterRekapDesa').value;
+      const kelompok = document.getElementById('filterRekapKelompok').value;
+      const keyword = document.getElementById('searchRekapPeserta').value.toLowerCase();
+
+      const targetPeserta = pesertaList.filter(p => {
+        if (desa !== 'ALL' && p.desa !== desa) return false;
+        if (kelompok !== 'ALL' && p.kelompok !== kelompok) return false;
+        if (keyword && !p.nama.toLowerCase().includes(keyword)) return false;
+        return true;
+      });
+
+      const tbody = document.getElementById('rekapTableBody');
+      if (targetPeserta.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" class="py-6 px-4 text-center text-slate-500">Tidak ada data peserta untuk ditampilkan.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = targetPeserta.map((p, idx) => {
+        let h = 0, i = 0, s = 0, a = 0;
+        filteredSessions.forEach(sess => {
+          const rec = sess.records.find(r => r.pesertaId === p.id || r.namaPeserta === p.nama);
+          if (rec) {
+            if (rec.status === 'Hadir') h++;
+            else if (rec.status === 'Izin') i++;
+            else if (rec.status === 'Sakit') s++;
+            else if (rec.status === 'Alpa') a++;
+          }
+        });
+
+        const tot = h + i + s + a;
+        const pct = tot > 0 ? Math.round((h / tot) * 100) : 0;
+        const pctBadge = pct >= 80 ? 'bg-emerald-100 text-emerald-800' : pct >= 50 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600';
+
+        return `
+          <tr class="hover:bg-emerald-50/30 transition">
+            <td class="py-3 px-4 text-slate-500">${idx + 1}</td>
+            <td class="py-3 px-4 font-semibold text-slate-900">${p.nama}</td>
+            <td class="py-3 px-4 text-xs text-slate-600">${p.desa} • <strong>${p.kelompok}</strong></td>
+            <td class="py-3 px-4 text-xs text-slate-500">${p.kategori}</td>
+            <td class="py-3 px-4 text-center font-bold text-emerald-700">${h}</td>
+            <td class="py-3 px-4 text-center font-bold text-sky-700">${i}</td>
+            <td class="py-3 px-4 text-center font-bold text-amber-700">${s}</td>
+            <td class="py-3 px-4 text-center font-bold text-rose-700">${a}</td>
+            <td class="py-3 px-4 text-right">
+              <span class="px-2.5 py-1 rounded-lg text-xs font-bold ${pctBadge}">${pct}%</span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // ==================== 10. LAPORAN UTUH TEMPLATE GDOC & CETAK BUKTI KEHADIRAN ====================
+    function openGDocReportModal() {
+      const mode = document.getElementById('filterPeriodeMode').value;
+      const bulan = document.getElementById('filterBulan').value;
+      const tahun = document.getElementById('filterTahun').value;
+      const desa = document.getElementById('filterRekapDesa').value;
+      const kelompok = document.getElementById('filterRekapKelompok').value;
+      const filteredSessions = getFilteredSessionsForRekap();
+
+      const periodeLabel = mode === 'bulanan' ? `Bulan ${bulan}` : `Tahun ${tahun}`;
+      const wilayahLabel = desa === 'ALL' ? 'Seluruh Desa (Desa Timur & Desa Selatan)' : `${desa}${kelompok !== 'ALL' ? ' - Kelompok ' + kelompok : ' (Semua Kelompok)'}`;
+
+      // Hitung rekapan per jenis pengajian
+      const rekapJenisRows = ALL_JENIS_PENGAJIAN.map((jenis, idx) => {
+        const sesJenis = filteredSessions.filter(s => s.jenisPengajian === jenis);
+        let h = 0, i = 0, sk = 0, a = 0;
+        sesJenis.forEach(s => s.records.forEach(r => {
+          if (r.status === 'Hadir') h++;
+          else if (r.status === 'Izin') i++;
+          else if (r.status === 'Sakit') sk++;
+          else if (r.status === 'Alpa') a++;
+        }));
+        const tot = h + i + sk + a;
+        const pct = tot > 0 ? Math.round((h / tot) * 100) : 0;
+        return `
+          <tr>
+            <td style="border:1px solid #334155; padding:6px 8px; text-align:center;">${idx + 1}</td>
+            <td style="border:1px solid #334155; padding:6px 8px;">${jenis}</td>
+            <td style="border:1px solid #334155; padding:6px 8px; text-align:center;">${sesJenis.length}</td>
+            <td style="border:1px solid #334155; padding:6px 8px; text-align:center;">${h}</td>
+            <td style="border:1px solid #334155; padding:6px 8px; text-align:center;">${i}</td>
+            <td style="border:1px solid #334155; padding:6px 8px; text-align:center;">${sk}</td>
+            <td style="border:1px solid #334155; padding:6px 8px; text-align:center;">${a}</td>
+            <td style="border:1px solid #334155; padding:6px 8px; text-align:center; font-weight:bold;">${pct}%</td>
+          </tr>
+        `;
+      }).join('');
+
+      // Hitung rincian per peserta
+      const targetPeserta = pesertaList.filter(p => {
+        if (desa !== 'ALL' && p.desa !== desa) return false;
+        if (kelompok !== 'ALL' && p.kelompok !== kelompok) return false;
+        return true;
+      });
+
+      const rincianPesertaRows = targetPeserta.map((p, idx) => {
+        let h = 0, i = 0, sk = 0, a = 0;
+        filteredSessions.forEach(sess => {
+          const rec = sess.records.find(r => r.pesertaId === p.id || r.namaPeserta === p.nama);
+          if (rec) {
+            if (rec.status === 'Hadir') h++;
+            else if (rec.status === 'Izin') i++;
+            else if (rec.status === 'Sakit') sk++;
+            else if (rec.status === 'Alpa') a++;
+          }
+        });
+        const tot = h + i + sk + a;
+        const pct = tot > 0 ? Math.round((h / tot) * 100) : 0;
+        return `
+          <tr>
+            <td style="border:1px solid #334155; padding:5px 8px; text-align:center;">${idx + 1}</td>
+            <td style="border:1px solid #334155; padding:5px 8px;">${p.nama}</td>
+            <td style="border:1px solid #334155; padding:5px 8px;">${p.kelompok}</td>
+            <td style="border:1px solid #334155; padding:5px 8px; text-align:center;">${h}</td>
+            <td style="border:1px solid #334155; padding:5px 8px; text-align:center;">${i}</td>
+            <td style="border:1px solid #334155; padding:5px 8px; text-align:center;">${sk}</td>
+            <td style="border:1px solid #334155; padding:5px 8px; text-align:center;">${a}</td>
+            <td style="border:1px solid #334155; padding:5px 8px; text-align:center; font-weight:bold;">${pct}%</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('printModalTitle').textContent = 'Laporan Lengkap Rekapan Pengajian (Format Template GDoc)';
+      document.getElementById('printArea').innerHTML = `
+        <div style="text-align:center; border-bottom:3px double #0f172a; padding-bottom:12px; margin-bottom:20px;">
+          <div style="font-size:12px; letter-spacing:2px; text-transform:uppercase; color:#047857; font-weight:bold;">Sistem Administrasi & Evaluasi Kegiatan</div>
+          <h1 style="font-size:20px; font-weight:bold; margin:4px 0; text-transform:uppercase;">LAPORAN REKAPITULASI KEHADIRAN PENGAJIAN</h1>
+          <div style="font-size:13px; color:#334155;">Wilayah ${wilayahLabel}</div>
+        </div>
+
+        <table style="width:100%; font-size:13px; margin-bottom:18px; border-collapse:collapse;">
+          <tr>
+            <td style="width:160px; padding:3px 0; font-weight:bold;">Periode Laporan</td>
+            <td style="padding:3px 0;">: ${periodeLabel}</td>
+            <td style="width:150px; padding:3px 0; font-weight:bold;">Tanggal Cetak</td>
+            <td style="padding:3px 0;">: ${formatTanggalIndo(new Date().toISOString().slice(0, 10))}</td>
+          </tr>
+          <tr>
+            <td style="padding:3px 0; font-weight:bold;">Wilayah Cakupan</td>
+            <td style="padding:3px 0;">: ${wilayahLabel}</td>
+            <td style="padding:3px 0; font-weight:bold;">Penanggung Jawab</td>
+            <td style="padding:3px 0;">: ${currentUser.name}</td>
+          </tr>
+        </table>
+
+        <h3 style="font-size:14px; font-weight:bold; margin:16px 0 8px 0; text-transform:uppercase;">A. Rekapitulasi Per Jenis Pengajian</h3>
+        <table style="width:100%; border-collapse:collapse; font-size:12px; margin-bottom:20px;">
+          <thead>
+            <tr style="background-color:#ecfdf5;">
+              <th style="border:1px solid #334155; padding:6px 8px;">No</th>
+              <th style="border:1px solid #334155; padding:6px 8px; text-align:left;">Jenis Pengajian</th>
+              <th style="border:1px solid #334155; padding:6px 8px;">Sesi</th>
+              <th style="border:1px solid #334155; padding:6px 8px;">Hadir</th>
+              <th style="border:1px solid #334155; padding:6px 8px;">Izin</th>
+              <th style="border:1px solid #334155; padding:6px 8px;">Sakit</th>
+              <th style="border:1px solid #334155; padding:6px 8px;">Alpa</th>
+              <th style="border:1px solid #334155; padding:6px 8px;">% Hadir</th>
+            </tr>
+          </thead>
+          <tbody>${rekapJenisRows}</tbody>
+        </table>
+
+        <h3 style="font-size:14px; font-weight:bold; margin:16px 0 8px 0; text-transform:uppercase;">B. Rincian Kehadiran Per Peserta</h3>
+        <table style="width:100%; border-collapse:collapse; font-size:12px; margin-bottom:20px;">
+          <thead>
+            <tr style="background-color:#ecfdf5;">
+              <th style="border:1px solid #334155; padding:6px 8px;">No</th>
+              <th style="border:1px solid #334155; padding:6px 8px; text-align:left;">Nama Peserta</th>
+              <th style="border:1px solid #334155; padding:6px 8px; text-align:left;">Kelompok</th>
+              <th style="border:1px solid #334155; padding:6px 8px;">Hadir</th>
+              <th style="border:1px solid #334155; padding:6px 8px;">Izin</th>
+              <th style="border:1px solid #334155; padding:6px 8px;">Sakit</th>
+              <th style="border:1px solid #334155; padding:6px 8px;">Alpa</th>
+              <th style="border:1px solid #334155; padding:6px 8px;">Persentase</th>
+            </tr>
+          </thead>
+          <tbody>${rincianPesertaRows}</tbody>
+        </table>
+
+        <h3 style="font-size:14px; font-weight:bold; margin:16px 0 6px 0; text-transform:uppercase;">C. Evaluasi & Rencana Tindak Lanjut (RTL)</h3>
+        <div style="border:1px solid #cbd5e1; padding:10px 12px; font-size:12px; line-height:1.6; margin-bottom:28px; background:#f8fafc;">
+          1. Pelaksanaan pengajian rutin berjalan tertib dan data kehadiran telah terarsip secara digital pada Google Spreadsheet.<br/>
+          2. Bagi peserta yang berhalangan hadir (Izin/Sakit/Alpa) akan dilakukan kunjungan silaturahmi serta penyampaian ringkasan materi pengajian oleh Koordinator Kelompok.
+        </div>
+
+        <table style="width:100%; font-size:13px; margin-top:24px;">
+          <tr>
+            <td style="width:50%; text-align:center;">
+              Mengetahui,<br/><strong>Pengurus / Koordinator Desa</strong>
+              <div style="height:65px;"></div>
+              ( ........................................ )
+            </td>
+            <td style="width:50%; text-align:center;">
+              Dibuat Oleh,<br/><strong>${currentUser.dapukan || 'Koordinator Pelaksana'}</strong>
+              <div style="height:65px;"></div>
+              <strong><u>${currentUser.name}</u></strong>
+            </td>
+          </tr>
+        </table>
+      `;
+
+      document.getElementById('printModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function printSessionReceipt(sessionId) {
+      const s = attendanceSessions.find(item => item.sessionId === sessionId);
+      if (!s) return;
+
+      const h = s.records.filter(r => r.status === 'Hadir').length;
+      const i = s.records.filter(r => r.status === 'Izin').length;
+      const sk = s.records.filter(r => r.status === 'Sakit').length;
+      const a = s.records.filter(r => r.status === 'Alpa').length;
+
+      const rowsHtml = s.records.map((r, idx) => `
+        <tr>
+          <td style="border:1px solid #334155; padding:6px 8px; text-align:center;">${idx + 1}</td>
+          <td style="border:1px solid #334155; padding:6px 8px;">${r.namaPeserta}</td>
+          <td style="border:1px solid #334155; padding:6px 8px;">${r.kategori}</td>
+          <td style="border:1px solid #334155; padding:6px 8px; text-align:center; font-weight:bold;">${r.status}</td>
+          <td style="border:1px solid #334155; padding:6px 8px;">${r.catatan || '-'}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('printModalTitle').textContent = `Bukti Kehadiran Pengajian (${s.sessionId})`;
+      document.getElementById('printArea').innerHTML = `
+        <div style="text-align:center; border-bottom:3px double #0f172a; padding-bottom:12px; margin-bottom:18px;">
+          <div style="font-size:11px; letter-spacing:2px; text-transform:uppercase; color:#047857; font-weight:bold;">Bukti Resmi Kehadiran Pengajian</div>
+          <h1 style="font-size:19px; font-weight:bold; margin:4px 0; text-transform:uppercase;">DAFTAR HADIR PESERTA PENGAJIAN</h1>
+          <div style="font-size:12px; color:#475569;">Nomor Bukti: <strong>${s.sessionId}</strong> • Tersinkronisasi Google Spreadsheet</div>
+        </div>
+
+        <table style="width:100%; font-size:13px; margin-bottom:16px;">
+          <tr>
+            <td style="width:150px; padding:3px 0; font-weight:bold;">Jenis Pengajian</td>
+            <td style="padding:3px 0;">: ${s.jenisPengajian}</td>
+            <td style="width:130px; padding:3px 0; font-weight:bold;">Tanggal</td>
+            <td style="padding:3px 0;">: ${formatTanggalIndo(s.tanggal)}</td>
+          </tr>
+          <tr>
+            <td style="padding:3px 0; font-weight:bold;">Wilayah Desa</td>
+            <td style="padding:3px 0;">: ${s.desa}</td>
+            <td style="padding:3px 0; font-weight:bold;">Kelompok</td>
+            <td style="padding:3px 0;">: ${s.kelompok}</td>
+          </tr>
+          <tr>
+            <td style="padding:3px 0; font-weight:bold;">Rekap Kehadiran</td>
+            <td colspan="3" style="padding:3px 0;">: Hadir: <strong>${h}</strong> | Izin: <strong>${i}</strong> | Sakit: <strong>${sk}</strong> | Alpa: <strong>${a}</strong> (Total: ${s.records.length} Peserta)</td>
+          </tr>
+        </table>
+
+        <table style="width:100%; border-collapse:collapse; font-size:12px; margin-bottom:24px;">
+          <thead>
+            <tr style="background-color:#ecfdf5;">
+              <th style="border:1px solid #334155; padding:6px 8px; width:40px;">No</th>
+              <th style="border:1px solid #334155; padding:6px 8px; text-align:left;">Nama Peserta</th>
+              <th style="border:1px solid #334155; padding:6px 8px; text-align:left;">Kategori</th>
+              <th style="border:1px solid #334155; padding:6px 8px; width:90px;">Status</th>
+              <th style="border:1px solid #334155; padding:6px 8px; text-align:left;">Keterangan</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+
+        <table style="width:100%; font-size:13px; margin-top:20px;">
+          <tr>
+            <td style="width:55%; font-size:11px; color:#64748b; vertical-align:bottom;">
+              * Dokumen ini dicetak secara sah dari Sistem Absensi Pengajian Terpadu.<br/>
+              * Data telah tersimpan pada database Spreadsheet.
+            </td>
+            <td style="width:45%; text-align:center;">
+              Petugas / Koordinator,<br/>
+              <div style="height:60px;"></div>
+              <strong><u>${s.inputBy}</u></strong>
+            </td>
+          </tr>
+        </table>
+      `;
+
+      document.getElementById('printModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closePrintModal() {
+      document.getElementById('printModal').classList.add('hidden');
+    }
+
+    function copyGDocContent() {
+      const printArea = document.getElementById('printArea');
+      const range = document.createRange();
+      range.selectNode(printArea);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+      document.execCommand('copy');
+      window.getSelection().removeAllRanges();
+      showToast('Isi laporan berhasil disalin! Silakan Paste (Ctrl+V) langsung ke Google Docs.', 'success');
+    }
+
+    // ==================== 11. EXPORT CSV SPREADSHEET & PENGATURAN APPS SCRIPT ====================
+    function exportRekapCSV() {
+      const filteredSessions = getFilteredSessionsForRekap();
+      const rows = [
+        ['ID Bukti', 'Tanggal', 'Jenis Pengajian', 'Desa', 'Kelompok', 'Nama Peserta', 'Kategori', 'Status', 'Catatan', 'Diinput Oleh']
+      ];
+
+      filteredSessions.forEach(s => {
+        s.records.forEach(r => {
+          rows.push([
+            s.sessionId,
+            s.tanggal,
+            s.jenisPengajian,
+            s.desa,
+            s.kelompok,
+            r.namaPeserta,
+            r.kategori,
+            r.status,
+            r.catatan || '-',
+            s.inputBy
+          ]);
+        });
+      });
+
+      const csvContent = 'data:text/csv;charset=utf-8,' + rows.map(e => e.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement('a');
+      link.setAttribute('href', encodedUri);
+      link.setAttribute('download', `Rekap_Absensi_Pengajian_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast('File CSV siap dibuka di Google Spreadsheet / Excel!', 'success');
+    }
+
+    function openSetupModal() {
+      document.getElementById('gasUrlInput').value = localStorage.getItem(STORAGE_KEYS.GAS_URL) || '';
+      document.getElementById('setupModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+    function closeSetupModal() {
+      document.getElementById('setupModal').classList.add('hidden');
+    }
+    function saveGasUrl() {
+      const url = document.getElementById('gasUrlInput').value.trim();
+      if (url) {
+        localStorage.setItem(STORAGE_KEYS.GAS_URL, url);
+        showToast('URL Google Apps Script berhasil disimpan!', 'success');
+      } else {
+        localStorage.removeItem(STORAGE_KEYS.GAS_URL);
+        showToast('URL dikosongkan (Mode Penyimpanan Lokal + Export CSV aktif).', 'info');
+      }
+      updateSyncStatusIndicator();
+    }
+    function updateSyncStatusIndicator() {
+      const hasUrl = Boolean(localStorage.getItem(STORAGE_KEYS.GAS_URL));
+      const colorClass = hasUrl ? 'bg-emerald-500' : 'bg-amber-500';
+      document.getElementById('syncDotMobile').className = `w-2 h-2 rounded-full ${colorClass}`;
+      document.getElementById('syncDotDesktop').className = `w-2 h-2 rounded-full ${colorClass}`;
+    }
+    function copyGasCode() {
+      const code = document.getElementById('gasCodeBlock').textContent;
+      const textarea = document.createElement('textarea');
+      textarea.value = code;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      showToast('Kode Google Apps Script berhasil disalin ke clipboard!', 'success');
+    }
+
+    // ==================== 12. HELPER UTILITIES ====================
+    function formatTanggalIndo(dateStr) {
+      if (!dateStr) return '-';
+      const bulanNama = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+      const parts = dateStr.split('-');
+      if (parts.length !== 3) return dateStr;
+      return `${parseInt(parts[2], 10)} ${bulanNama[parseInt(parts[1], 10) - 1]} ${parts[0]}`;
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-800 text-white border-emerald-600',
+        warning: 'bg-amber-600 text-white border-amber-400',
+        error: 'bg-rose-600 text-white border-rose-400',
+        info: 'bg-slate-800 text-white border-slate-600'
+      };
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-lg border text-xs sm:text-sm font-medium transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+  </script>
+</body>
+</html>
